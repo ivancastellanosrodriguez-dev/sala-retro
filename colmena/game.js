@@ -426,7 +426,7 @@ function draw(now){
   for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/.6);ctx.fillStyle=p.k==='hielo'?'#dff6ff':COL[p.k];ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fill()}ctx.globalAlpha=1;
   // header
   const mi=IMG['mundo_'+WORLDS[G.w].id+'.webp'];if(mi&&mi.complete)ctx.drawImage(mi,74,10,54,54);
-  txt(G.vs?(ai&&ai.online?'Duelo en línea':'Contra Zumbot'):'Nivel '+(G.w+1)+'-'+(G.l+1),134,22,20);
+  txt(G.vs?(ai&&ai.online?'Tú vs '+ai.name:'Contra Zumbot'):'Nivel '+(G.w+1)+'-'+(G.l+1),134,22,20);
   const el=state==='play'?now-G.t0:G.tEnd-G.t0;
   const pills=G.vs?[['Puntos',G.score],['Tiempo',fmtT(el)]]:[['Puntos',G.score],['Mov.',G.moves],['Tiempo',fmtT(el)]];let px=134;
   for(const[lb,v]of pills){const w2=lb==='Puntos'?84:62;ctx.fillStyle='rgba(255,247,230,.92)';rr(px,40,w2,30,12);ctx.fill();ctx.strokeStyle='#e0a321';ctx.lineWidth=2;ctx.stroke();
@@ -443,7 +443,7 @@ function draw(now){
     const ahead=ai.collected>G.collected+5,behind=ai.stuck||ai.collected+5<G.collected;
     const face=ai.online?img('avatar_'+ai.av+'.webp'):IMG[ahead?'zumbot_feliz.webp':behind?'zumbot_triste.webp':'zumbot.webp']||img(ahead?'zumbot_feliz.webp':behind?'zumbot_triste.webp':'zumbot.webp');
     const bounce=now<ai.flash?Math.sin(now/40)*3:0;if(face.complete)ctx.drawImage(face,zx+4,zy+4+bounce,46,46);
-    txt((ai.name||'Zumbot').slice(0,9),zx+52,zy+18,13,'#2a6fb5','left','#fff');txt(Math.round(100*ai.collected/G.total)+'%',zx+52,zy+38,16,'#6b3d1f','left','#fff');
+    txt((ai.name||'Zumbot').slice(0,11),zx+52,zy+18,13,'#2a6fb5','left','#fff');txt(Math.round(100*ai.collected/G.total)+'%',zx+52,zy+38,16,'#6b3d1f','left','#fff');
     const mc=7,mr=mc*Math.sqrt(3)/2*.98,ox=zx+(zw-13.5*mc)/2,oy=zy+56;
     for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=ai.st.g[r][c];const x=ox+mc*(c+.5+(r%2?.5:0)),y=oy+mr*(r+.5);
       ctx.fillStyle=k?COL[bk(k)]:'rgba(107,61,31,.08)';ctx.beginPath();ctx.arc(x,y,mc*.46,0,7);ctx.fill()}
@@ -518,7 +518,8 @@ $('bShop').onclick=()=>{unlockAudio();renderShop();$('shop').classList.add('on')
 $('chip').onclick=()=>{unlockAudio();renderProf();$('prof').classList.add('on')};
 $('optVib').onchange=e=>{SV.noVib=!e.target.checked;document.body.classList.toggle('novib',!!SV.noVib);save();vib(30)};document.body.classList.toggle('novib',!!SV.noVib);$('optCb').onchange=e=>{SV.cb=e.target.checked;save()};
 $('bDelAcct').onclick=delAccount;
-$('bProfX').onclick=()=>{SV.name=($('profName').value.trim()||'Jugador').slice(0,14);save();updChip();$('prof').classList.remove('on')};
+let wantOnline=false;
+$('bProfX').onclick=()=>{const nm=$('profName').value.replace(/[<>&"]/g,'').trim().slice(0,14);if(wantOnline&&(nm.length<3||/^jugador$/i.test(nm))){toast('Escribe un apodo de al menos 3 letras');$('profName').focus();return}SV.name=nm||'Jugador';save();updChip();$('prof').classList.remove('on');$('profHint').style.display='none';if(wantOnline){wantOnline=false;findMatch()}};
 if(!SV.seen09){SV.seen09=1;save();setTimeout(()=>toast('Nuevo: Reto del día, Misiones y Álbum'),900)}
 updChip();if(pendingCh)setTimeout(()=>toast('¡Un amigo te retó! Toca Jugar para aceptar'),600);
 function maxWorld(){let m=0;for(let w=0;w<WORLDS.length;w++)if(unlocked(w,0))m=w;return m}
@@ -598,7 +599,7 @@ async function cloudSync(){const u=gUser();if(!u||u.isAnonymous)return;try{const
 function cloudPush(){const u=gUser();if(!u||u.isAnonymous)return;clearTimeout(pushT);pushT=setTimeout(()=>{FB.db.ref('users/'+u.uid+'/save').set({data:JSON.stringify(SV),t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})},4000)}
 function srchShow(t){$('srchP').textContent=t;$('vsIntro').classList.remove('on');$('win').classList.remove('on');$('lose').classList.remove('on');$('srch').classList.add('on')}
 function mmCancel(silent){if(!mm)return;const m=mm;mm=null;clearTimeout(m.timer);clearInterval(m.hb);if(m.qref){m.qref.off();m.qref.remove().catch(()=>{})}if(m.mref)m.mref.off();if(!silent)$('srch').classList.remove('on')}
-async function findMatch(){unlockAudio();if(G)showScreen('home');mmCancel(true);srchShow('Buscando a alguien conectado para jugar el mismo panal…');music('musica_versus',.3);
+async function findMatch(){unlockAudio();if(!SV.name||/^jugador$/i.test(SV.name)){wantOnline=true;$('vsIntro').classList.remove('on');renderProf();$('profName').value='';$('profHint').style.display='';$('prof').classList.add('on');setTimeout(()=>$('profName').focus(),200);return}if(G)showScreen('home');mmCancel(true);srchShow('Buscando a alguien conectado para jugar el mismo panal…');music('musica_versus',.3);
   const my=mm={timer:0};let u;try{u=await ensureAuth()}catch(e){mm=null;$('srch').classList.remove('on');toast('Sin conexión: juega contra Zumbot');$('bVs').onclick();return}
   if(mm!==my)return;my.timer=setTimeout(()=>{if(mm!==my)return;mmCancel();toast('No hay nadie conectado ahorita. ¡Te toca contra Zumbot!');setTimeout(()=>{$('bVs').onclick();$('bVsGo').onclick()},500)},25000);
   const db=FB.db,now=Date.now();
