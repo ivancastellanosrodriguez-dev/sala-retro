@@ -94,6 +94,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 .albl img{width:100%;border-radius:1.4cqh;aspect-ratio:1;background:#eee}
 .albl img.no{filter:brightness(0) opacity(.18)}
 #alb .card,#mis .card{max-height:92%;overflow-y:auto}
+.acct{display:flex;flex-direction:column;align-items:center;gap:.6cqh;font-size:1.8cqh}
+.btn.gg{background:#fff;color:#3c4043;text-shadow:none;box-shadow:0 .6cqh 0 #c9c2b4;font-size:2.2cqh;padding:1cqh 2.6cqh}
+.btn.gg b{color:#4285f4;font-size:2.6cqh}
+.acct a{color:#8b5a2b;cursor:pointer;text-decoration:underline}
 .row{display:flex;gap:1.4cqh;flex-wrap:wrap;justify-content:center}
 .shop{display:grid;grid-template-columns:1fr 1fr;gap:1.4cqh;width:100%}
 .shop div{background:#fff;border-radius:2cqh;padding:1cqh;font-size:1.9cqh;display:flex;flex-direction:column;align-items:center;gap:.5cqh}
@@ -123,10 +127,10 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   <button id="chip" aria-label="Tu perfil"><img id="chipI" src="a/avatar_1.webp" alt=""><span id="chipN">Jugador</span><b id="chipH">0</b></button>
   <img class="logo" src="a/logo.webp" alt="Colmena">
   <button class="btn" id="bPlay">Jugar</button>
-  <button class="btn b" id="bVs"><img src="a/zumbot.webp" alt="" style="height:4cqh">Contra Zumbot</button>
+  <button class="btn b" id="bVs"><img src="a/zumbot.webp" alt="" style="height:4cqh">Duelos</button>
   <button class="btn" id="bDaily" style="background:#ff7bc0;box-shadow:0 .9cqh 0 #c2508c">Reto del día<span id="dailyDot" class="dot"></span></button>
   <div class="row"><button class="btn y sm" id="bMis">Misiones<span id="misDot" class="dot"></span></button><button class="btn y sm" id="bAlb">Álbum</button><button class="btn y sm" id="bShop">Tienda</button></div>
-  <small>Versión de prueba 0.9.3 · 20 mundos · 100 niveles</small>
+  <small>Versión de prueba 0.10 · 20 mundos · 100 niveles</small>
 </div>
 
 <div class="scr" id="map">
@@ -164,6 +168,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 <div class="ov" id="prof"><div class="card">
   <h2>Tu perfil</h2><img id="profPic" class="pic" src="a/avatar_1.webp" alt="" style="width:30%">
   <input id="profName" maxlength="14" placeholder="Tu nombre" aria-label="Tu nombre">
+  <div id="acct" class="acct"></div>
   <p style="font-size:1.8cqh;margin:.5cqh 0">Elige tu avatar. Los que tienen precio se compran con miel.</p>
   <div class="avs" id="profAv"></div>
   <button class="btn y" id="bProfX">Listo</button></div></div>
@@ -176,10 +181,19 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   <div id="albList" class="albl"></div>
   <button class="btn y" id="bAlbX">Cerrar</button></div></div>
 <div class="ov" id="vsIntro"><div class="card">
-  <img src="a/vs.webp" alt="" style="width:34%"><h2>Contra Zumbot</h2><img class="pic" src="a/zumbot.webp" alt="" style="width:40%">
+  <img src="a/vs.webp" alt="" style="width:34%"><h2>Duelos</h2><img class="pic" src="a/zumbot.webp" alt="" style="width:34%">
   <p id="vsP">Los dos tienen el mismo panal. Gana quien lo termine primero.</p>
-  <div class="row"><button class="btn b" id="bVsGo">¡A jugar!</button><button class="btn y sm" id="bVsX">Volver</button></div></div></div>
+  <button class="btn" id="bOnline">Buscar rival en línea</button>
+  <div class="row"><button class="btn b sm" id="bVsGo">Contra Zumbot</button><button class="btn y sm" id="bVsX">Volver</button></div></div></div>
+<div class="ov" id="srch"><div class="card">
+  <h2>Buscando rival…</h2><img class="pic" src="a/buscando.webp" alt="" style="width:46%">
+  <p id="srchP">Buscando a alguien conectado para jugar el mismo panal.</p>
+  <button class="btn y sm" id="bSrchX">Cancelar</button></div></div>
 </div></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase_config.js"></script>
 <script src="levels.js"></script>
 <script src="niveles.js"></script>
 <script src="game.js"></script>
