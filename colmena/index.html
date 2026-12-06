@@ -73,6 +73,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 .stars{font-size:5.6cqh;letter-spacing:1cqh;color:#e3d7c3;line-height:1}
 .stars b{color:var(--miel);text-shadow:0 .4cqh 0 #c98a1a}
 .card{position:relative}
+.opts{display:flex;flex-direction:column;gap:.6cqh;font-size:2cqh;text-align:left;width:86%}.opts input{width:2.4cqh;height:2.4cqh;vertical-align:middle;accent-color:#5cc94a}
 #lose.on .card{animation:shk .5s ease-out}
 @keyframes shk{0%,100%{transform:none}20%{transform:translateX(-2.2cqh) rotate(-1deg)}40%{transform:translateX(1.8cqh) rotate(1deg)}60%{transform:translateX(-1cqh)}80%{transform:translateX(.6cqh)}}
 #lose.on #losePic{animation:sad 2.4s ease-in-out infinite}
@@ -178,7 +179,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   <button class="btn b" id="bVs"><img src="a/zumbot.webp" alt="" style="height:4cqh">Duelos</button>
   <button class="btn" id="bDaily" style="background:#ff7bc0;box-shadow:0 .9cqh 0 #c2508c">Reto del día<span id="dailyDot" class="dot"></span></button>
   <div class="row"><button class="btn y sm" id="bMis">Misiones<span id="misDot" class="dot"></span></button><button class="btn y sm" id="bAlb">Álbum</button><button class="btn y sm" id="bShop">Tienda</button></div>
-  <small>Versión de prueba 0.15 · 20 mundos · 100 niveles</small>
+  <small>Versión de prueba 0.16 · 20 mundos · 100 niveles</small>
 </div>
 
 <div class="scr" id="map">
@@ -218,6 +219,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   <h2>Tu perfil</h2><img id="profPic" class="pic" src="a/avatar_1.webp" alt="" style="width:30%">
   <input id="profName" maxlength="14" placeholder="Tu nombre" aria-label="Tu nombre">
   <div id="acct" class="acct"></div>
+  <div class="opts"><label><input type="checkbox" id="optVib"> Vibración y temblor</label><label><input type="checkbox" id="optCb"> Modo daltónico (símbolos en las celdas)</label></div>
   <p style="font-size:1.8cqh;margin:.5cqh 0">Elige tu avatar. Los que tienen precio se compran con miel.</p>
   <div class="avs" id="profAv"></div>
   <button class="btn y" id="bProfX">Listo</button></div></div>
@@ -245,8 +247,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics-compat.js"></script>
-<script src="firebase_config.js?v=0.15"></script>
-<script src="levels.js?v=0.15"></script>
-<script src="niveles.js?v=0.15"></script>
-<script src="game.js?v=0.15"></script>
+<script src="firebase_config.js?v=0.16"></script>
+<script src="levels.js?v=0.16"></script>
+<script src="niveles.js?v=0.16"></script>
+<script src="game.js?v=0.16"></script>
 </body></html>
