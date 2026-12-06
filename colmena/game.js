@@ -13,8 +13,13 @@ img('celda_vacia.webp');img('zumbot.webp');
 
 // ---------- save ----------
 const SAVE_KEY='colmena_v1';
-let SV={stars:{},best:{},honey:0,pw:{pista:3,nectar:3,humo:3},muted:false,seenTut:false,vsWins:0};
+let SV={stars:{},best:{},honey:0,pw:{pista:0,nectar:0,humo:0},pwv:0,muted:false,seenTut:false,vsWins:0};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(s)SV=Object.assign(SV,s)}catch(e){}
+if(SV.pwv!==2){SV.pw={pista:0,nectar:0,humo:0};SV.pwv=2}
+const PW_UNLOCK={pista:[0,3],nectar:[1,0],humo:[2,0]};// level where each power is earned
+const PW_NAME={pista:'Pista',nectar:'Néctar',humo:'Humo'};
+const PW_DESC={pista:'te marca qué abeja conviene mandar',nectar:'la siguiente abeja agarra celdas aunque estén tapadas por abajo',humo:'regresa a la fila una abeja que está esperando'};
+function pwOpen(p){const[w,l]=PW_UNLOCK[p];return unlocked(w,l)}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(SV))}catch(e){}}
 const key=(w,l)=>w+'-'+l;
 function unlocked(w,l){if(w===0&&l===0)return true;if(l>0)return (SV.stars[key(w,l-1)]||0)>0;return (SV.stars[key(w-1,LV_PER-1)]||0)>0}
@@ -75,13 +80,13 @@ function layers(g){const L=g.map(r=>r.map(()=>0)),h=cloneG(g);let round=0,left=g
 function makeLevel(w,l,vs){
   const world=WORLDS[w],src=world.boards[l%3];let grid=src.map(r=>r.slice());
   if(l>=3){grid=grid.map((row,r)=>{const m=row.slice().reverse();return r%2?m.slice(1).concat(['']):m})}
-  const idx=w*LV_PER+l,d=Math.min(1,idx/60);// ramps up fast: from world 2 it gets real, full difficulty around world 10
-  const N=idx<5?5:idx<20?4:3;
+  const idx=w*LV_PER+l,d=Math.min(1,Math.max(0,idx-1)/40);// ramps up fast: from world 2 it gets real, full difficulty around world 10
+  const N=idx<2?5:idx<5?4:3;
   const big=Math.max(4,Math.round(10-6*d)),sizes=[big,Math.max(3,big-2),big+1,3];
   const Lr=layers(grid),cnt={},lay={};
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=grid[r][c];if(k){cnt[k]=(cnt[k]||0)+1;lay[k]=(lay[k]||0)+Lr[r][c]}}
   // target: chance that random tapping wins
-  const target=idx<2?.97:Math.max(.03,.95-1.3*Math.pow(d,.6));
+  const target=idx===0?.97:idx===1?.85:Math.max(.02,.62-1.0*Math.pow(d,.55));
   const R0=rng(1000+w*97+l*13+(vs?555:0));let best=null,bErr=1e9;
   for(let attempt=0;attempt<40;attempt++){
     const R=rng(Math.floor(R0()*1e9)+attempt);const noise=(attempt%20)*.5*(1+d);const list=[];
@@ -124,6 +129,7 @@ function startLevel(w,l,vs=false){
   if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
   else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar.','reina_mielita');
+  else if(SV.pwNew&&!vs){const p=SV.pwNew;SV.pwNew=null;save();showTip('¡Poder nuevo! '+PW_NAME[p]+': '+PW_DESC[p]+'. Lo encuentras a la derecha.','reina_mielita_feliz')}
   else showTip(null);
 }
 function showTip(t,who){const e=$('tip');if(t){$('tipT').textContent=t;$('tipI').src='a/'+(who||'reina_mielita')+'.webp';e.classList.add('on')}else e.classList.remove('on')}
@@ -154,10 +160,12 @@ function win(){
   if(G.vs){endVs(true);return}
   const s=calcStars(),k=key(G.w,G.l),secs=Math.round((G.tEnd-G.t0)/1000);
   const timeBonus=Math.max(0,300-secs*3),freeBonus=(G.N-G.maxSlots)*100;G.score+=timeBonus+freeBonus;
+  const wasOpen={};for(const p in PW_UNLOCK)wasOpen[p]=pwOpen(p);
   const first=!SV.stars[k];const prevBest=SV.best[k]||0;
   SV.stars[k]=Math.max(SV.stars[k]||0,s);SV.best[k]=Math.max(prevBest,G.score);
   const honey=s*5+(first?10:0);SV.honey+=honey;
-  let gift='';if(s===3&&first){const p=['pista','nectar','humo'][(G.w+G.l)%3];SV.pw[p]++;gift=' Regalo: +1 '+({pista:'pista',nectar:'néctar',humo:'humo'})[p]+'.'}
+  let gift='';for(const p in PW_UNLOCK)if(!wasOpen[p]&&pwOpen(p)){SV.pw[p]+=2;SV.pwNew=p;gift+=' ¡Ganaste un poder nuevo: '+PW_NAME[p]+' (x2)!'}
+  if(!gift&&s===3&&first){const op=Object.keys(PW_UNLOCK).filter(pwOpen);if(op.length){const p=op[(G.w+G.l)%op.length];SV.pw[p]++;gift=' Regalo por 3 estrellas: +1 '+PW_NAME[p]+'.'}}
   SV.seenTut=true;save();
   duck(.1);say('jingle_victoria',.9);
   const worldDone=G.l===LV_PER-1;
@@ -204,7 +212,7 @@ function aiStep(now){
 }
 
 // ---------- powers ----------
-function updPowers(){for(const[p,id]of [['pista','pPista'],['nectar','pNectar'],['humo','pHumo']]){const b=$(id),n=SV.pw[p]||0,s=b.querySelector('span');s.textContent=n>0?n:'30';s.className=n>0?'':'c';b.classList.toggle('act',p==='nectar'&&G&&G.nectar)}}
+function updPowers(){for(const[p,id]of [['pista','pPista'],['nectar','pNectar'],['humo','pHumo']]){const b=$(id),n=SV.pw[p]||0,s=b.querySelector('span');b.classList.toggle('lock',!pwOpen(p)||!!(G&&G.vs));s.textContent=n>0?n:'30';s.className=n>0?'':'c';b.classList.toggle('act',p==='nectar'&&G&&G.nectar)}}
 function usePower(p){
   if(state!=='play'||G.busy)return;
   const need=SV.pw[p]>0?0:30;if(need&&SV.honey<need){toast('Necesitas 30 de miel');return}
