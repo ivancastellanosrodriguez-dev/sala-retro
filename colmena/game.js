@@ -473,7 +473,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)curMusic&&c
 
 // ---------- online (Firebase) ----------
 function fbInit(){if(FB)return FB;if(!window.firebase||!window.FB_CONFIG)return null;try{firebase.initializeApp(window.FB_CONFIG);FB={auth:firebase.auth(),db:firebase.database()};if(/[?&]np=1/.test(location.search))FB.auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
-  FB.auth.onAuthStateChanged(u=>{renderAcct();if(u&&!u.isAnonymous)cloudSync()})}catch(e){console.warn(e);FB=null}return FB}
+  FB.auth.onAuthStateChanged(u=>{renderAcct();if(u&&!u.isAnonymous)cloudSync()});FB.auth.getRedirectResult().then(r=>{if(r&&r.user){toast('¡Entraste con Google!');cloudSync()}}).catch(()=>{})}catch(e){console.warn(e);FB=null}return FB}
 function gUser(){return FB&&FB.auth.currentUser}
 function renderAcct(){const e=$('acct');if(!e)return;const u=gUser();
   if(u&&!u.isAnonymous)e.innerHTML='<span>Conectado con Google'+(u.email?' ('+u.email.replace(/(.{2}).*@/,'$1…@')+')':'')+'. Tu avance se guarda en la nube.</span><a id="bLogout">Cerrar sesión</a>';
@@ -483,7 +483,9 @@ async function ensureAuth(){if(!fbInit())throw new Error('offline');const u=gUse
 async function googleLogin(){if(!fbInit()){toast('Sin conexión');return}const pv=new firebase.auth.GoogleAuthProvider();
   try{const cur=gUser();if(cur&&cur.isAnonymous){try{await cur.linkWithPopup(pv)}catch(e){if(e.code==='auth/credential-already-in-use'&&e.credential)await FB.auth.signInWithCredential(e.credential);else throw e}}else await FB.auth.signInWithPopup(pv);
     const u=gUser();if(u&&(SV.name==='Jugador'||!SV.name)&&u.displayName){SV.name=u.displayName.split(' ')[0].slice(0,14);save();renderProf();updChip()}await cloudSync();toast('¡Entraste con Google!');renderAcct()}
-  catch(e){if(e&&e.code!=='auth/popup-closed-by-user'&&e.code!=='auth/cancelled-popup-request')toast('No se pudo entrar ('+(e.code||'error')+')')}}
+  catch(e){const c=e&&e.code;if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'||c==='auth/web-storage-unsupported'){toast('Abriendo Google…');try{await FB.auth.signInWithRedirect(pv);return}catch(e2){}}
+    if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return;
+    if(/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(navigator.userAgent))toast('Google no deja entrar desde este navegador. Abre el juego en Chrome o Safari.');else toast('No se pudo entrar ('+(c||'error')+')')}}
 function mergeSave(a,b){const o=Object.assign({},a);o.stars={...a.stars};for(const k in b.stars||{})o.stars[k]=Math.max(o.stars[k]||0,b.stars[k]);o.best={...a.best};for(const k in b.best||{})o.best[k]=Math.max(o.best[k]||0,b.best[k]);
   o.honey=Math.max(a.honey||0,b.honey||0);o.vsWins=Math.max(a.vsWins||0,b.vsWins||0);o.pw={};for(const p of ['pista','nectar','humo'])o.pw[p]=Math.max((a.pw||{})[p]||0,(b.pw||{})[p]||0);
   o.avOwn=[...new Set([...(a.avOwn||[]),...(b.avOwn||[])])];o.albPaid=[...new Set([...(a.albPaid||[]),...(b.albPaid||[])])];return o}
