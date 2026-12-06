@@ -169,9 +169,9 @@ function startLevel(w,l,vs=false,ex={}){
     const plan=[];if(!solveGreedy(lv.grid,lv.lanes,lv.N).ok)solveDFS(lv.grid,lv.lanes,lv.N,20000,plan);
     ai={st,plan,flash:0,collected:0,next:performance.now()+2600,period:Math.max(1500,3300-lv.d*1400),stuck:false,done:false};say('zumbot_reto')}
   else ai=null;
-  if(ex.daily)showTip('Reto del día: el mismo panal para todos hoy. ¡Gánalo para llevarte 25 de miel!','reina_mielita');
+  if(ex.daily){const mx=w>=16?' Ojo: las celdas con ? esconden su color hasta quedar libres.':w>=12?' Ojo: la abeja arcoíris recoge 3 celdas libres de cualquier color.':w>=8?' Ojo: las celdas congeladas gastan 1 del número de la primera abeja que llega.':w>=4?' Ojo: los candados se abren al recoger la celda de la llave dorada.':'';showTip('Reto del día: el mismo panal para todos hoy. ¡Gánalo para llevarte 25 de miel!'+mx,'reina_mielita')}
   else if(ex.ch)showTip('Reto de tu amigo: haz más de '+ex.ch+' puntos en este panal.','reina_mielita');
-  else if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
+  else if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1');setTimeout(()=>{if(G&&G.w===0&&G.l===0&&!G.moves){const st={g:cloneG(G.grid),lanes:G.lanes.map(L=>L.map(b=>({...b}))),slots:G.slots.map(s=>s&&{...s})};G.hint=pickGreedy(st);G.hintT=performance.now()+60000}},1200)}
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
   else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar. Mantén pulsada una abeja para ver qué celdas recogería.','reina_mielita');
   else if(w===4&&l===0&&!vs)showTip('¡Candados! Las celdas con candado no se pueden recoger hasta que una abeja agarre la celda de la llave dorada.','reina_mielita');
@@ -366,7 +366,7 @@ cv.addEventListener('pointerdown',e=>{
 let press=null;
 function previewSet(b){const g2=cloneG(G.grid);const got=collectInstant(g2,b.k,b.n,G.nectar);const S=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(G.grid[r][c]!==g2[r][c])S.push([r,c]);return{S,got,n:b.n}}
 function pressEnd(fire){if(!press)return;clearTimeout(press.tm);const p=press;press=null;if(G&&p.G===G){const shown=p.shown;G.preview=-1;G.prevSet=null;
-  if(fire&&!shown&&state==='play'&&!G.busy&&G.lanes[p.l].length){const[bx,by]=laneXY(p.l,0);const b=G.lanes[p.l].shift();G.moves++;G.hint=-1;showTip(null);launch(b,[bx,by]);if(ai&&ai.online)netSend('moves',p.l)}}}
+  if(fire&&!shown&&state==='play'&&!G.busy&&G.lanes[p.l].length){const[bx,by]=laneXY(p.l,0);const b=G.lanes[p.l].shift();if(!G.moves&&!G.vs)G.t0=performance.now();G.moves++;G.hint=-1;showTip(null);launch(b,[bx,by]);if(ai&&ai.online)netSend('moves',p.l)}}}
 cv.addEventListener('pointerup',()=>pressEnd(true));cv.addEventListener('pointercancel',()=>pressEnd(false));cv.addEventListener('pointerleave',()=>pressEnd(false));
 
 // ---------- update ----------
@@ -427,7 +427,7 @@ function draw(now){
   // header
   const mi=IMG['mundo_'+WORLDS[G.w].id+'.webp'];if(mi&&mi.complete)ctx.drawImage(mi,74,10,54,54);
   txt(G.vs?(ai&&ai.online?'Tú vs '+ai.name:'Contra Zumbot'):'Nivel '+(G.w+1)+'-'+(G.l+1),134,22,20);
-  const el=state==='play'?now-G.t0:G.tEnd-G.t0;
+  const el=(!G.moves&&!G.vs)?0:state==='play'?now-G.t0:G.tEnd-G.t0;
   const pills=G.vs?[['Puntos',G.score],['Tiempo',fmtT(el)]]:[['Puntos',G.score],['Mov.',G.moves],['Tiempo',fmtT(el)]];let px=134;
   for(const[lb,v]of pills){const w2=lb==='Puntos'?84:62;ctx.fillStyle='rgba(255,247,230,.92)';rr(px,40,w2,30,12);ctx.fill();ctx.strokeStyle='#e0a321';ctx.lineWidth=2;ctx.stroke();
     ctx.fillStyle='#a06a2c';ctx.font='600 9px Fredoka,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lb.toUpperCase(),px+w2/2,48);
@@ -460,7 +460,7 @@ function draw(now){
       ctx.globalAlpha=j?.8:1;bee(b.k,x,y-(j?0:8),sz,1,j?0:now/260+l,!j&&G.nectar);ctx.globalAlpha=1;badge(x+(j?21:35),y+(j?13:25),b.n,j?.75:1.05)}
     if(L.length>3){const[x,y]=laneXY(l,3);txt('+'+(L.length-3),x,y-12,16,'#fff','center')}
     if(L.length&&state==='play'&&!G.busy){const ok=hasReach(G.grid,L[0].k,G.nectar);const[x,y]=laneXY(l,0);
-      if(G.hint===l&&now<G.hintT){const p=(Math.sin(now/120)+1)/2;txt('▼',x,y-72-p*8,30,'#fff27a','center')}
+      if(G.hint===l&&now<G.hintT){const p=(Math.sin(now/120)+1)/2;txt('▼',x,y-72-p*8,30,'#fff27a','center');if(G.w===0&&G.l===0&&!G.moves)txt('👆',x+34,y+58+p*10,44,'#fff','center')}
       if(ok){const p=(Math.sin(now/220)+1)/2;ctx.strokeStyle='rgba(255,255,255,'+(.35+.5*p)+')';ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y-6,54+p*4,0,7);ctx.stroke()}}
   }
   const a=G.active;if(a){bee(a.k,a.x,a.y,62,a.face,now/90,a.any);badge(a.x+22,a.y+20,Math.max(a.n,0),.85)}
