@@ -226,7 +226,8 @@ function win(){
   SV.seenTut=true;save();
   duck(.05);
   const worldDone=G.l===LV_PER-1;
-  setTimeout(()=>say(worldDone?'mielita_mundo_nuevo':'mielita_victoria'),1000);
+  setTimeout(()=>inGame()&&say(worldDone?'mielita_mundo_nuevo':'mielita_victoria'),1000);
+  if(worldDone&&!G.vs&&(G.w===1||G.w===5)&&!(SV.rated||{})[G.w]){SV.rated=SV.rated||{};SV.rated[G.w]=1;save();setTimeout(askReview,3200)}
   $('winT').textContent=worldDone?(G.w===19?'¡Completaste la Colmena Real!':'¡Mundo completado!'):'¡Lo lograste!';
   showIl();
   $('winTbl').innerHTML=[['Puntos',G.score+(G.score>prevBest&&prevBest?' (¡récord!)':'')],['Movimientos',G.moves],['Tiempo',secs+' s'],['Mejor combo',G.bestCombo]].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
@@ -494,11 +495,19 @@ let greeted=false;
 function firstTouch(){unlockAudio();if(!curMusic&&(state==='home'||state==='map'))music('musica_menu',.3);if(curMusic&&curMusic.paused&&!SV.muted)curMusic.play().then(()=>{['pointerup','touchend','click','keydown'].forEach(ev=>document.removeEventListener(ev,firstTouch,true))}).catch(()=>{});if(!greeted&&state==='home'){greeted=true;setTimeout(()=>say('mielita_bienvenida'),250)}}
 ['pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,firstTouch,true));
 if(state==='home')music('musica_menu',.3);
+const GIFT=[15,20,25,30,35,40,50];
 function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();if(SV.lastDay===today)return;
-  const y=new Date(t-864e5),yest=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate();SV.streak=SV.lastDay===yest?(SV.streak||0)%7+1:1;SV.lastDay=today;
-  const R=[15,20,25,30,35,40,50][SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();
-  setTimeout(()=>toast('Regalo del día '+SV.streak+'/7: +'+R+' miel'+(SV.streak===7?' y un poder de cada uno':'')),400)}
-$('bPlay').onclick=()=>{unlockAudio();dailyReward();if(pendingCh){const c=pendingCh;pendingCh=null;greeted=true;startLevel(c[0],c[1],false,{ch:c[2]});return}showScreen('map');if(!greeted){greeted=true;say('mielita_bienvenida')}};
+  const y=new Date(t-864e5),yest=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate();const cont=SV.lastDay===yest,lost=!cont&&(SV.streakDays||0)>=3?SV.streakDays:0;
+  SV.streak=cont?(SV.streak||0)%7+1:1;SV.streakDays=cont?(SV.streakDays||SV.streak-1||0)+1:1;SV.streakBest=Math.max(SV.streakBest||0,SV.streakDays);SV.lastDay=today;
+  const R=GIFT[SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();updChip();track('streak',{days:SV.streakDays});
+  setTimeout(()=>showGift(R,lost),500)}
+function showGift(R,lost){const n=SV.streakDays;$('giftT').textContent=n>1?'🔥 ¡Racha de '+n+' días!':'🎁 Regalo del día';
+  $('giftP').textContent=lost?'Se rompió tu racha de '+lost+' días. ¡Empieza otra y no faltes mañana!':n>1?'Ven todos los días: el regalo crece hasta el día 7.':'Juega cada día seguido y el regalo va creciendo.';
+  $('giftDays').innerHTML=GIFT.map((v,i)=>'<div class="gd'+(i+1<SV.streak?' done':i+1===SV.streak?' today':'')+(i===6?' d7':'')+'">Día '+(i+1)+'<b>'+(i+1<SV.streak?'✓':'🍯'+v)+'</b>'+(i===6?'<span>+ 3 poderes</span>':'')+'</div>').join('');
+  $('bGift').textContent='¡Recoger +'+R+' miel!';$('gift').classList.add('on');sfx.done&&sfx.done()}
+$('bGift').onclick=()=>{$('gift').classList.remove('on');vib([30,40,30]);toast('+'+$('bGift').textContent.match(/\d+/)[0]+' miel')};
+setTimeout(()=>{if(state==='home')dailyReward()},1400);
+function askReview(){try{const R=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapgoInAppReview;if(R&&R.requestReview){R.requestReview().catch(()=>{});track('review_ask',{})}}catch(e){}}
 $('bDaily').onclick=()=>{unlockAudio();dailyReward();const[w,l]=dailyPick();startLevel(w,l,false,{daily:true})};
 $('bMis').onclick=()=>{unlockAudio();renderMis();$('mis').classList.add('on')};$('bMisX').onclick=()=>{$('mis').classList.remove('on');updChip()};
 $('achList').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const i=+b.dataset.a,a=ACH[i];SV.ach=SV.ach||[];if(SV.ach[i]||a.v()<a.n)return;SV.ach[i]=1;SV.honey+=a.r;let m='¡Logro! +'+a.r+' miel';if(a.av&&!SV.avOwn.includes(a.av)){SV.avOwn.push(a.av);m+=' y un avatar nuevo'}save();sfx.done();vib([30,40,30]);toast(m);track('achievement',{id:i});renderMis();updChip()});
@@ -510,7 +519,7 @@ const CB_SYM={amarilla:'●',roja:'▲',azul:'■',celeste:'◆',verde:'✚',nar
 function cbMark(k,x,y){if(!SV.cb||!CB_SYM[k])return;ctx.save();ctx.font='bold '+Math.round(cw*.5)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=2.5;ctx.strokeStyle='rgba(60,30,10,.75)';ctx.strokeText(CB_SYM[k],x,y+1);ctx.fillStyle='#fff';ctx.fillText(CB_SYM[k],x,y+1);ctx.restore()}
 const AV_PRICE=[0,0,100,100,100,250,250,500];
 if(!SV.avOwn)SV.avOwn=[1,2];if(!SV.av)SV.av=1;if(!SV.name)SV.name='Jugador';
-function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey;$('dailyDot').classList.toggle('on',SV.dailyDay!==todayStr());$('misDot').classList.toggle('on',misReady()||achReady())}
+function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey;$('chipS').textContent=(SV.streakDays||0)>1?'🔥'+SV.streakDays:'';$('dailyDot').classList.toggle('on',SV.dailyDay!==todayStr());$('misDot').classList.toggle('on',misReady()||achReady())}
 function avGrid(el){el.innerHTML=AV_PRICE.map((p,i)=>{const n=i+1,own=SV.avOwn.includes(n);return '<button data-av="'+n+'" class="'+(SV.av===n?'sel':'')+(own?'':' no')+'"><img src="a/avatar_'+n+'.webp" alt="Avatar '+n+'">'+(own?(SV.av===n?'Puesto':'Usar'):'<i>🍯'+p+'</i>')+'</button>'}).join('')}
 function buyAv(n){if(SV.avOwn.includes(n)){SV.av=n}else{const p=AV_PRICE[n-1];if(SV.honey<p){toast('Te faltan '+(p-SV.honey)+' de miel');return}SV.honey-=p;SV.avOwn.push(n);SV.av=n;sfx.done();toast('¡Nuevo avatar!')}save();renderShop();renderProf();updChip()}
 const PRO_ID='pro_sin_anuncios';let proPrice='';
