@@ -1,6 +1,6 @@
 {
 'use strict';
-const W=540,H=960,COLS=13,ROWS=15,WORLDS=window.LEVELS,LV_PER=5;
+const W=540,H=960,COLS=18,ROWS=20,WORLDS=window.LEVELS,LV_PER=5;
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),$=id=>document.getElementById(id);
 const COL={amarilla:'#ffc928',roja:'#f2545b',azul:'#3d7ff0',celeste:'#5bc0f0',verde:'#5cc94a',naranja:'#ff9a2e',morada:'#9b6bff',rosa:'#ff7bc0',cafe:'#8b5a2b',blanca:'#fff9ee'};
 const DIFF=['Fácil','Fácil','Fácil','Fácil','Normal','Normal','Normal','Normal','Difícil','Difícil','Difícil','Difícil','Experto','Experto','Experto','Experto','Maestro','Maestro','Maestro','Maestro'];
@@ -17,6 +17,7 @@ let SV={stars:{},best:{},honey:0,pw:{pista:0,nectar:0,humo:0},pwv:0,muted:false,
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(s)SV=Object.assign(SV,s)}catch(e){}
 if(SV.pwv!==2){SV.pw={pista:0,nectar:0,humo:0};SV.pwv=2}
 const PW_UNLOCK={pista:[0,3],nectar:[1,0],humo:[2,0]};// level where each power is earned
+const PW_COST={pista:20,nectar:35,humo:40};
 const PW_NAME={pista:'Pista',nectar:'Néctar',humo:'Humo'};
 const PW_DESC={pista:'te marca qué abeja conviene mandar',nectar:'la siguiente abeja agarra celdas aunque estén tapadas por abajo',humo:'regresa a la fila una abeja que está esperando'};
 function pwOpen(p){const[w,l]=PW_UNLOCK[p];return unlocked(w,l)}
@@ -72,35 +73,51 @@ function solveDFS(grid,lanes,N,budget=2500,path){let nodes=0;const P=[];
       if(!applyMove(c,l))continue;P.push(l);const r=rec(c);if(r)return true;P.pop();if(r===null)return null}
     return false};
   return rec({g:cloneG(grid),lanes:lanes.map(L=>L.map(b=>({...b}))),slots:Array(N).fill(null)})===true&&(path&&path.push(...P),true)}
+const OPT={soft:600,hard:1500,dfs:600,tries:14,eps:.3};
+function skillRate(grid,lanes,N,tries,R){let won=0;for(let t=0;t<tries;t++){const st={g:cloneG(grid),lanes:lanes.map(L=>L.map(b=>({...b}))),slots:Array(N).fill(null)};let ok=0;
+  for(let i=0;i<400;i++){if(st.g.every(r=>r.every(k=>!k))){ok=1;break}const c=[0,1,2].filter(l=>st.lanes[l].length);if(!c.length)break;const l=R()<OPT.eps?c[Math.floor(R()*c.length)]:pickGreedy(st);if(!applyMove(st,l))break}won+=ok}return won/tries}
 function randomRate(grid,lanes,N,tries,R){let won=0;for(let t=0;t<tries;t++){const st={g:cloneG(grid),lanes:lanes.map(L=>L.map(b=>({...b}))),slots:Array(N).fill(null)};let ok=0;
   for(let i=0;i<300;i++){if(st.g.every(r=>r.every(k=>!k))){ok=1;break}const c=[0,1,2].filter(l=>st.lanes[l].length);if(!c.length)break;if(!applyMove(st,c[Math.floor(R()*c.length)]))break}won+=ok}return won/tries}
 function rng(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=>(s=s*16807%2147483647)/2147483647}
 function layers(g){const L=g.map(r=>r.map(()=>0)),h=cloneG(g);let round=0,left=g.flat().filter(Boolean).length;
   while(left>0&&round<60){const rm=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(h[r][c]&&exposedB(h,r,c))rm.push([r,c]);if(!rm.length)break;for(const[r,c]of rm){h[r][c]='';L[r][c]=round;left--}round++}return L}
-function makeLevel(w,l,vs){
+function makeLevel(w,l,vs,mixScale=1){
+  if(window.GEN&&window.GEN[w]&&window.GEN[w][l]){const g=window.GEN[w][l];return{grid:g.grid.map(r=>r.slice()),lanes:g.lanes.map(L=>L.map(b=>({...b}))),N:g.N,colors:[...new Set(g.grid.flat().filter(Boolean))],total:g.grid.flat().filter(Boolean).length,d:g.d}}
   const world=WORLDS[w],src=world.boards[l%3];let grid=src.map(r=>r.slice());
   if(l>=3){grid=grid.map((row,r)=>{const m=row.slice().reverse();return r%2?m.slice(1).concat(['']):m})}
-  const idx=w*LV_PER+l,d=Math.min(1,Math.max(0,idx-1)/40);// ramps up fast: from world 2 it gets real, full difficulty around world 10
-  const N=idx<2?5:idx<5?4:3;
-  const big=Math.max(4,Math.round(10-6*d)),sizes=[big,Math.max(3,big-2),big+1,3];
+  const idx=w*LV_PER+l,d=Math.min(1,Math.max(0,idx-1)/40);
+  // mix colors: speckle the big single-color areas with small patches of other colors
+  if(idx>=2&&mixScale>.1){const RM=rng(77+w*31+l*7+(vs?9:0));const used=[...new Set(grid.flat().filter(Boolean))];
+    const extra=idx<10?1:2;const pal=used.slice();for(const c of world.colors.concat(Object.keys(COL)))if(pal.length<Math.min(8,used.length+extra)&&!pal.includes(c))pal.push(c);
+    const cells=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(grid[r][c])cells.push([r,c]);
+    const f=Math.min(.15,.06+d*.1)*mixScale;let todo=Math.round(cells.length*f);const cnt0={};for(const k of pal)cnt0[k]=0;for(const[r,c]of cells)cnt0[grid[r][c]]++;
+    let guard=0;while(todo>0&&guard++<500){const[r0,c0]=cells[Math.floor(RM()*cells.length)];const orig=grid[r0][c0];
+      const opts=pal.filter(k=>k!==orig).sort((a,b)=>cnt0[a]-cnt0[b]);const k=opts[Math.floor(RM()*Math.min(2,opts.length))];
+      let blob=[[r0,c0]],size=2+Math.floor(RM()*3);for(let i=0;i<blob.length&&blob.length<size;i++){for(const[y,x]of nbrs(...blob[i]))if(inb(y,x)&&grid[y][x]===orig&&!blob.some(b=>b[0]===y&&b[1]===x)&&blob.length<size)blob.push([y,x])}
+      for(const[y,x]of blob){cnt0[grid[y][x]]--;grid[y][x]=k;cnt0[k]++;todo--}}}// ramps up fast: from world 2 it gets real, full difficulty around world 10
+  const N=idx<2?5:idx<75?4:3;
+  const cellsN=grid.flat().filter(Boolean).length,sc=Math.max(1,cellsN/110);const big=Math.round(Math.max(5,10-5*d)*sc),sizes=[big,Math.max(3,big-Math.round(2*sc)),big+Math.round(sc),Math.max(3,Math.round(3*sc))];
   const Lr=layers(grid),cnt={},lay={};
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=grid[r][c];if(k){cnt[k]=(cnt[k]||0)+1;lay[k]=(lay[k]||0)+Lr[r][c]}}
   // target: chance that random tapping wins
-  const target=idx===0?.97:idx===1?.85:Math.max(.02,.62-1.0*Math.pow(d,.55));
+  const WT=[.95,.88,.82,.78,.75,.72,.70,.68,.65,.63,.60,.58,.57,.55,.54,.52,.50,.48,.45,.40];const LT=[1,1,.8,1.08,.72];
+  const target=idx<2?.97:Math.min(.95,WT[w]*LT[l]*.75);
   const R0=rng(1000+w*97+l*13+(vs?555:0));let best=null,bErr=1e9;
-  for(let attempt=0;attempt<40;attempt++){
+  const tStart=Date.now();
+  for(let attempt=0;attempt<(OPT.att||40);attempt++){if(best&&Date.now()-tStart>OPT.soft||Date.now()-tStart>OPT.hard)break;
     const R=rng(Math.floor(R0()*1e9)+attempt);const noise=(attempt%20)*.5*(1+d);const list=[];
     for(const k in cnt){let left=cnt[k],i=Math.floor(R()*4),j=0;const base=lay[k]/cnt[k];while(left>0){let s=Math.min(left,sizes[(i++)%sizes.length]);if(left-s<2)s=left;list.push({k,n:s,o:base+j*.5+R()*noise});j++;left-=s}}
     list.sort((a,b)=>a.o-b.o);
     const lanes=[[],[],[]];list.forEach((b,i)=>lanes[(i+(R()<.3+d*.5?Math.floor(R()*3):0))%3].push({k:b.k,n:b.n}));
-    const rate=randomRate(grid,lanes,N,20,R);
+    const rate=skillRate(grid,lanes,N,OPT.tries,R);
     if(rate>target+.05&&best)continue;
-    if(!solveGreedy(grid,lanes,N).ok&&!solveDFS(grid,lanes,N))continue;
+    if(!solveGreedy(grid,lanes,N).ok&&!solveDFS(grid,lanes,N,OPT.dfs))continue;
     const err=Math.abs(rate-target);
     if(err<bErr){bErr=err;best=lanes}
     if(err<.07)break;
   }
   if(best)return{grid,lanes:best,N,colors:Object.keys(cnt),total:Object.values(cnt).reduce((a,b)=>a+b,0),d};
+  if(mixScale>.1)return makeLevel(w,l,vs,mixScale*.5);
   // fallback: pure layer order
   const list=[];for(const k in cnt){let left=cnt[k];while(left>0){const s=Math.min(left,8);list.push({k,n:s,o:lay[k]/cnt[k]});left-=s}}
   list.sort((a,b)=>a.o-b.o);const lanes=[[],[],[]];list.forEach((b,i)=>lanes[i%3].push({k:b.k,n:b.n}));
@@ -118,7 +135,7 @@ let G=null,state='home',parts=[],floats=[],ai=null;
 function startLevel(w,l,vs=false){
   const lv=makeLevel(w,l,vs);
   G={w,l,vs,grid:lv.grid,lanes:lv.lanes,N:lv.N,slots:Array(lv.N).fill(null),total:lv.total,collected:0,score:0,moves:0,t0:performance.now(),tEnd:0,
-     active:null,busy:false,maxSlots:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false};
+     active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false};
   const world=WORLDS[w];img('fondo_'+world.id+'.jpg');img('mundo_'+world.id+'.webp');
   parts=[];floats=[];
   showScreen('game');music(vs?'musica_versus':(w%2?'musica_juego_2':'musica_juego_1'),.28);
@@ -146,7 +163,7 @@ function finishActive(){
   if(a.n<=0){sfx.done();const bonus=50;G.score+=bonus;floats.push({x:a.x,y:a.y-20,t:'+'+bonus,life:1});if(a.combo>=10&&!G.vs)say(a.combo>=15?'mielita_increible':'mielita_muy_bien',.9);afterMove();return}
   const i=G.slots.indexOf(null);if(i<0){lose('slots');return}
   G.slots[i]={k:a.k,n:a.n,pop:1};sfx.slot();G.maxSlots=Math.max(G.maxSlots,G.slots.filter(Boolean).length);
-  if(G.slots.filter(Boolean).length===G.N-1&&!G.warned){G.warned=true;toast('¡Cuidado! Solo queda un lugar de espera');if(!G.vs)say('mielita_tutorial_2',.9)}
+  if(G.slots.filter(Boolean).length===G.N-1&&!G.warned){G.warned=true;toast('¡Cuidado! Solo queda un lugar de espera');if(!G.vs&&G.N===5)say('mielita_tutorial_2',.9)}
   afterMove();
 }
 function afterMove(){
@@ -155,16 +172,16 @@ function afterMove(){
   for(let i=0;i<G.N;i++){const s=G.slots[i];if(s&&hasReach(G.grid,s.k)){G.slots[i]=null;launch(s,slotXY(i,G.N));return}}
   if(!G.lanes.some(L=>L.length)&&!G.slots.some(s=>s&&hasReach(G.grid,s.k)))lose('stuck');
 }
-function calcStars(){const free=G.N-G.maxSlots;return free>=3?3:free>=1?2:1}
+function calcStars(){return 1+(G.maxSlots<=Math.floor(G.N/2)?1:0)+(G.powersUsed?0:1)}
 function win(){
   if(state!=='play')return;state='end';G.tEnd=performance.now();
   if(G.vs){endVs(true);return}
   const s=calcStars(),k=key(G.w,G.l),secs=Math.round((G.tEnd-G.t0)/1000);
   const timeBonus=Math.max(0,300-secs*3),freeBonus=(G.N-G.maxSlots)*100;G.score+=timeBonus+freeBonus;
   const wasOpen={};for(const p in PW_UNLOCK)wasOpen[p]=pwOpen(p);
-  const first=!SV.stars[k];const prevBest=SV.best[k]||0;
+  const first=!SV.stars[k];const prevStars=SV.stars[k]||0;const prevBest=SV.best[k]||0;
   SV.stars[k]=Math.max(SV.stars[k]||0,s);SV.best[k]=Math.max(prevBest,G.score);
-  const honey=s*5+(first?10:0);SV.honey+=honey;
+  const worldBonus=(first&&G.l===LV_PER-1)?30:0;const honey=(first?s*5+10:Math.max(2,(s-(prevStars||0))*5))+worldBonus;SV.honey+=honey;
   let gift='';for(const p in PW_UNLOCK)if(!wasOpen[p]&&pwOpen(p)){SV.pw[p]+=2;SV.pwNew=p;gift+=' ¡Ganaste un poder nuevo: '+PW_NAME[p]+' (x2)!'}
   if(!gift&&s===3&&first){const op=Object.keys(PW_UNLOCK).filter(pwOpen);if(op.length){const p=op[(G.w+G.l)%op.length];SV.pw[p]++;gift=' Regalo por 3 estrellas: +1 '+PW_NAME[p]+'.'}}
   SV.seenTut=true;save();
@@ -175,7 +192,7 @@ function win(){
   $('winT').textContent=worldDone?(G.w===19?'¡Completaste la Colmena Real!':'¡Mundo completado!'):'¡Lo lograste!';
   $('winPic').src='a/victoria.webp';
   $('winTbl').innerHTML=[['Puntos',G.score+(G.score>prevBest&&prevBest?' (¡récord!)':'')],['Movimientos',G.moves],['Tiempo',secs+' s'],['Mejor combo',G.bestCombo],['Miel ganada','+'+honey]].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
-  $('winP').textContent=(s<3?'Usa menos lugares de espera para ganar 3 estrellas.':'¡Perfecto!')+gift;
+  $('winP').textContent=(s<3?(G.maxSlots>Math.floor(G.N/2)?'Estrella extra: usa máximo '+Math.floor(G.N/2)+' lugares de espera a la vez. ':'')+(G.powersUsed?'Estrella extra: gana sin poderes.':''):'¡Perfecto!')+gift;
   const nx=nextLevel(G.w,G.l);$('bNext').style.display=nx?'':'none';$('bNext').textContent=worldDone?'Siguiente mundo':'Siguiente';
   setTimeout(()=>$('win').classList.add('on'),650);
 }
@@ -189,9 +206,9 @@ function lose(why){
 }
 function endVs(playerWon,why){
   const k='vs';
-  if(playerWon){SV.vsWins++;SV.honey+=15;save();say('jingle_victoria',.9);setTimeout(()=>say('zumbot_pierde'),900);
+  if(playerWon){SV.vsWins++;SV.honey+=10;save();say('jingle_victoria',.9);setTimeout(()=>say('zumbot_pierde'),900);
     $('stars').innerHTML='';$('winT').textContent='¡Le ganaste a Zumbot!';$('winPic').src='a/zumbot_triste.webp';
-    $('winTbl').innerHTML=[['Tus puntos',G.score],['Tiempo',Math.round((G.tEnd-G.t0)/1000)+' s'],['Avance de Zumbot',Math.round(100*ai.collected/G.total)+'%'],['Victorias contra Zumbot',SV.vsWins],['Miel ganada','+15']].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
+    $('winTbl').innerHTML=[['Tus puntos',G.score],['Tiempo',Math.round((G.tEnd-G.t0)/1000)+' s'],['Avance de Zumbot',Math.round(100*ai.collected/G.total)+'%'],['Victorias contra Zumbot',SV.vsWins],['Miel ganada','+10']].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
     $('winP').textContent='';$('bNext').style.display='';$('bNext').textContent='Revancha';
     setTimeout(()=>$('win').classList.add('on'),650)}
   else{say('jingle_derrota',.9);setTimeout(()=>say('zumbot_gana'),900);
@@ -206,20 +223,20 @@ function aiStep(now){
   if(!ai||ai.done||ai.stuck||state!=='play')return;
   if(now<ai.next)return;ai.next=now+ai.period*(.8+Math.random()*.4);
   const st=ai.st;const before=st.g.flat().filter(Boolean).length;
-  const l=ai.plan.length?ai.plan.shift():pickGreedy(st);if(l<0||!applyMove(st,l)){ai.stuck=true;toast('¡Zumbot se trabó!');return}
+  if(ai.plan.length&&Math.random()<.06){ai.plan=[]}const l=ai.plan.length?ai.plan.shift():pickGreedy(st);if(l<0||!applyMove(st,l)){ai.stuck=true;toast('¡Zumbot se trabó!');return}
   const after=st.g.flat().filter(Boolean).length;ai.collected=G.total-after;ai.flash=now+500;sfx.buzz();
   if(before-after>=10&&Math.random()<.5)say('zumbot_combo',.8);
   if(after===0){ai.done=true;lose('ai')}
 }
 
 // ---------- powers ----------
-function updPowers(){for(const[p,id]of [['pista','pPista'],['nectar','pNectar'],['humo','pHumo']]){const b=$(id),n=SV.pw[p]||0,s=b.querySelector('span');b.classList.toggle('lock',!pwOpen(p)||!!(G&&G.vs));s.textContent=n>0?n:'30';s.className=n>0?'':'c';b.classList.toggle('act',p==='nectar'&&G&&G.nectar)}}
+function updPowers(){for(const[p,id]of [['pista','pPista'],['nectar','pNectar'],['humo','pHumo']]){const b=$(id),n=SV.pw[p]||0,s=b.querySelector('span');b.classList.toggle('lock',!pwOpen(p)||!!(G&&G.vs));s.textContent=n>0?n:'🍯'+PW_COST[p];s.className=n>0?'':'c';b.classList.toggle('act',p==='nectar'&&G&&G.nectar)}}
 function usePower(p){
   if(state!=='play'||G.busy)return;
-  const need=SV.pw[p]>0?0:30;if(need&&SV.honey<need){toast('Necesitas 30 de miel');return}
+  const need=SV.pw[p]>0?0:PW_COST[p];if(need&&SV.honey<need){toast('Necesitas '+need+' de miel');return}
   if(p==='humo'&&!G.slots.some(Boolean)){toast('El humo regresa una abeja de la espera a la fila');return}
   if(p==='nectar'&&G.nectar){toast('El néctar ya está listo');return}
-  if(need)SV.honey-=need;else SV.pw[p]--;save();sfx.power();
+  if(need)SV.honey-=need;else SV.pw[p]--;G.powersUsed++;save();sfx.power();
   if(p==='pista'){const st={g:cloneG(G.grid),lanes:G.lanes.map(L=>L.map(b=>({...b}))),slots:G.slots.map(s=>s&&{...s})};G.hint=pickGreedy(st);G.hintT=performance.now()+3500;toast('Esta abeja es buena opción')}
   if(p==='nectar'){G.nectar=true;toast('La siguiente abeja alcanza celdas por cualquier lado')}
   if(p==='humo'){let bi=-1;for(let i=0;i<G.N;i++)if(G.slots[i]&&(bi<0||G.slots[i].n>G.slots[bi].n))bi=i;const b=G.slots[bi];G.slots[bi]=null;
@@ -240,7 +257,7 @@ function update(dt,now){
   if(a&&state==='play'){
     if(!a.t){const t=a.n>0?nextTarget(a):null;if(!t){if(a.n>0){const i=G.slots.indexOf(null);const p=i<0?[W/2,SY]:slotXY(i,G.N);a.tx=p[0];a.ty=p[1]}else{a.tx=a.x<W/2?-60:W+60;a.ty=a.y-140}a.t='end'}else a.t=t}
     const tx=a.t==='end'?a.tx:a.t[2],ty=a.t==='end'?a.ty:a.t[3]-10;
-    const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),sp=(a.t==='end'||a.combo<1?950:680)*dt;
+    const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),sp=(a.t==='end'||a.combo<1?1000:880)*dt;
     if(Math.abs(dx)>1)a.face=dx<0?-1:1;
     if(d<=sp){a.x=tx;a.y=ty;
       if(a.t==='end')finishActive();
@@ -340,7 +357,11 @@ function renderMap(){
 }
 $('worlds').addEventListener('click',e=>{const n=e.target.closest('.node');if(!n||n.classList.contains('lock'))return;sfx.tap();startLevel(+n.dataset.w,+n.dataset.l)});
 let greeted=false;
-$('bPlay').onclick=()=>{unlockAudio();if(!greeted){greeted=true;say('mielita_bienvenida')}showScreen('map')};
+function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();if(SV.lastDay===today)return;
+  const y=new Date(t-864e5),yest=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate();SV.streak=SV.lastDay===yest?(SV.streak||0)%7+1:1;SV.lastDay=today;
+  const R=[15,20,25,30,35,40,50][SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();
+  setTimeout(()=>toast('Regalo del día '+SV.streak+'/7: +'+R+' miel'+(SV.streak===7?' y un poder de cada uno':'')),400)}
+$('bPlay').onclick=()=>{unlockAudio();dailyReward();if(!greeted){greeted=true;say('mielita_bienvenida')}showScreen('map')};
 $('bShop').onclick=()=>{unlockAudio();$('shop').classList.add('on')};$('bShopX').onclick=()=>$('shop').classList.remove('on');
 function maxWorld(){let m=0;for(let w=0;w<WORLDS.length;w++)if(unlocked(w,0))m=w;return m}
 let vsPick=null;
