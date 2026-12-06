@@ -31,11 +31,11 @@ function totalStars(){return Object.values(SV.stars).reduce((a,b)=>a+b,0)}
 let AC=null,curMusic=null;
 const MUS={};for(const m of ['musica_menu','musica_juego_1','musica_juego_2','musica_versus']){const a=new Audio('a/'+m+'.mp3');a.loop=true;a.preload='none';MUS[m]=a}
 const VOX={};
-let curVoice=null;const inGame=()=>state!=='home'&&state!=='map';function hush(){if(curVoice){try{curVoice.pause();curVoice.currentTime=0}catch(e){}curVoice=null}}
-function say(n,v=1){if(SV.muted)return;if(/^(mielita|zumbot)_/.test(n)?SV.offVox:SV.offSfx)return;let a=VOX[n];if(!a){a=VOX[n]=new Audio('a/'+n+'.mp3')}const isVoice=/^(mielita|zumbot)_/.test(n);if(isVoice){hush();curVoice=a;a.onended=()=>{if(curVoice===a)curVoice=null}}try{a.currentTime=0;a.volume=v;a.play().catch(()=>{})}catch(e){}}
-function music(n,vol=.3){if(curMusic&&curMusic!==MUS[n]){curMusic.pause()}curMusic=n?MUS[n]:null;if(curMusic){curMusic.volume=vol;if(!SV.muted&&!SV.offMus)curMusic.play().catch(()=>{})}}
+let curVoice=null;const introOn=()=>{if(window.__introPend===undefined)window.__introPend=!SV.introSeen;const e=document.getElementById('intro');return window.__introPend||!!(e&&e.classList.contains('on'))};const inGame=()=>state!=='home'&&state!=='map';function hush(){if(curVoice){try{curVoice.pause();curVoice.currentTime=0}catch(e){}curVoice=null}}
+function say(n,v=1){if(SV.muted||introOn())return;if(/^(mielita|zumbot)_/.test(n)?SV.offVox:SV.offSfx)return;let a=VOX[n];if(!a){a=VOX[n]=new Audio('a/'+n+'.mp3')}const isVoice=/^(mielita|zumbot)_/.test(n);if(isVoice){hush();curVoice=a;a.onended=()=>{if(curVoice===a)curVoice=null}}try{a.currentTime=0;a.volume=v;a.play().catch(()=>{})}catch(e){}}
+function music(n,vol=.3){if(curMusic&&curMusic!==MUS[n]){curMusic.pause()}curMusic=n?MUS[n]:null;if(curMusic){curMusic.volume=vol;if(!SV.muted&&!SV.offMus&&!introOn())curMusic.play().catch(()=>{})}}
 function duck(v){if(curMusic)curMusic.volume=v}
-function tone(f,d,type='sine',v=.16,slide=0,delay=0){if(SV.muted||SV.offSfx||!AC)return;const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(f*slide,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}
+function tone(f,d,type='sine',v=.16,slide=0,delay=0){if(SV.muted||SV.offSfx||!AC||introOn())return;const t=AC.currentTime+delay,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(f*slide,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.02)}
 function brass(f,t,d,v){const o1=AC.createOscillator(),o2=AC.createOscillator(),lp=AC.createBiquadFilter(),g=AC.createGain(),lfo=AC.createOscillator(),lg=AC.createGain();
   o1.type=o2.type='sawtooth';o1.frequency.value=f;o2.frequency.value=f*1.006;lfo.frequency.value=5.5;lg.gain.value=d>.3?f*.012:0;lfo.connect(lg);lg.connect(o1.frequency);lg.connect(o2.frequency);
   lp.type='lowpass';lp.Q.value=2;lp.frequency.setValueAtTime(f*1.2,t);lp.frequency.linearRampToValueAtTime(f*6,t+.06);lp.frequency.linearRampToValueAtTime(f*3.5,t+d);
@@ -53,7 +53,7 @@ const sfx={pop:i=>tone(520+Math.min(i,24)*38,.12,'triangle',.15,1.6),buzz:()=>to
   done:()=>{tone(784,.1,'triangle',.12);tone(1046,.16,'triangle',.12,0,.09)},bad:()=>tone(180,.35,'sawtooth',.08,.5),
   power:()=>{tone(660,.12,'sine',.14,1.5);tone(990,.18,'sine',.12,1.3,.08)},tap:()=>tone(880,.05,'triangle',.08)};
 function unlockAudio(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}}
-function setMuted(m){SV.muted=m;save();for(const b of [$('mMute')])b.textContent=m?'×':'♪';if(m||SV.offMus){curMusic&&curMusic.pause()}else{curMusic&&curMusic.play().catch(()=>{})}}
+function setMuted(m){SV.muted=m;save();for(const b of [$('mMute')])b.textContent=m?'×':'♪';if(m||SV.offMus||introOn()){curMusic&&curMusic.pause()}else{curMusic&&curMusic.play().catch(()=>{})}}
 
 // ---------- board logic (pure) ----------
 const nbrs=(r,c)=>{const o=r%2;return[[r-1,c-1+o],[r-1,c+o],[r,c-1],[r,c+1],[r+1,c-1+o],[r+1,c+o]]};
@@ -197,7 +197,7 @@ function finishActive(){
   if(a.combo>G.bestCombo)G.bestCombo=a.combo;
   if(a.n>0&&gone(G.grid,a.k)){floats.push({x:a.x,y:a.y-20,t:'¡Ya no hay de su color!',life:1.1});a.n=0}
   if(a.n<=0){sfx.done();const bonus=50;G.score+=bonus;floats.push({x:a.x,y:a.y-20,t:'+'+bonus,life:1});if(a.combo>=10&&!G.vs)say(a.combo>=15?'mielita_increible':'mielita_muy_bien',.9);afterMove();return}
-  const i=G.slots.indexOf(null);if(i<0){lose('slots');return}
+  const i=G.slots.indexOf(null);if(i<0){G.lostBee={k:a.k,n:a.n};lose('slots');return}
   G.slots[i]={k:a.k,n:a.n,pop:1};sfx.slot();{const was=G.maxSlots<=Math.floor(G.N/2);G.maxSlots=Math.max(G.maxSlots,G.slots.filter(Boolean).length);if(was&&G.maxSlots>Math.floor(G.N/2)&&!G.vs&&!G.daily&&!G.ch)toast('Se fue una estrella: usaste más de '+Math.floor(G.N/2)+' lugares de espera')}
   if(G.slots.filter(Boolean).length===G.N-1&&!G.warned){G.warned=true;toast('¡Cuidado! Solo queda un lugar de espera');if(!G.vs&&G.N===5)say('mielita_tutorial_2',.9)}
   afterMove();
@@ -500,7 +500,7 @@ function renderMap(){
 }
 $('worlds').addEventListener('click',e=>{const n=e.target.closest('.node');if(!n||n.classList.contains('lock'))return;sfx.tap();startLevel(+n.dataset.w,+n.dataset.l)});
 let greeted=false;
-function firstTouch(){unlockAudio();if(!curMusic&&(state==='home'||state==='map'))music('musica_menu',.3);if(curMusic&&curMusic.paused&&!SV.muted&&!SV.offMus)curMusic.play().then(()=>{['pointerup','touchend','click','keydown'].forEach(ev=>document.removeEventListener(ev,firstTouch,true))}).catch(()=>{});if(!greeted&&state==='home'){greeted=true;setTimeout(()=>say('mielita_bienvenida'),250)}}
+function firstTouch(){unlockAudio();if(introOn())return;if(!curMusic&&(state==='home'||state==='map'))music('musica_menu',.3);if(curMusic&&curMusic.paused&&!SV.muted&&!SV.offMus&&!introOn())curMusic.play().then(()=>{['pointerup','touchend','click','keydown'].forEach(ev=>document.removeEventListener(ev,firstTouch,true))}).catch(()=>{});if(!greeted&&state==='home'){greeted=true;setTimeout(()=>say('mielita_bienvenida'),250)}}
 ['pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,firstTouch,true));
 if(state==='home')music('musica_menu',.3);
 const GIFT=[15,20,25,30,35,40,50];
@@ -588,13 +588,14 @@ $('bReviveAd').onclick=async()=>{if(!G||G.vs||G.revived)return;if(await showRewa
 function doRevive(via){G.revived=true;G.powersUsed++;save();track('revive',{lv:(G.w+1)+'-'+(G.l+1),via});
   const S=G.slots.map((s,i)=>[s,i]).filter(x=>x[0]).sort((a,b)=>b[0].n-a[0].n).slice(0,2);
   for(const[s,i]of S){G.slots[i]=null;let li=0;for(let l=1;l<3;l++)if(G.lanes[l].length<G.lanes[li].length)li=l;G.lanes[li].push({k:s.k,n:s.n})}
+  if(G.lostBee&&G.lostBee.n>0&&!gone(G.grid,G.lostBee.k)){let lj=0;for(let l=1;l<3;l++)if(G.lanes[l].length<G.lanes[lj].length)lj=l;G.lanes[lj].push({k:G.lostBee.k,n:G.lostBee.n})}G.lostBee=null;
   let li=0;for(let l=1;l<3;l++)if(G.lanes[l].length<G.lanes[li].length)li=l;G.lanes[li].unshift({k:RB,n:4});
   $('lose').classList.remove('on');state='play';G.busy=false;G.done=false;G.active=null;music(G.w%2?'musica_juego_2':'musica_juego_1',.28);sfx.power();vib([30,40,30]);updChip&&updChip();
   showTip('¡Reviviste! Te devolví 2 abejas a las filas y te regalé una abeja arcoíris.','reina_mielita_feliz')}
 $('bMap').onclick=async()=>{if(!G.vs)await maybeInterstitial();showScreen(BACK())};$('bMap2').onclick=()=>showScreen(BACK());
 $('pPista').onclick=()=>usePower('pista');$('pNectar').onclick=()=>usePower('nectar');$('pHumo').onclick=()=>usePower('humo');
 setMuted(SV.muted);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)curMusic&&curMusic.pause();else if(!SV.muted&&!SV.offMus)curMusic&&curMusic.play().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)curMusic&&curMusic.pause();else if(!SV.muted&&!SV.offMus&&!introOn())curMusic&&curMusic.play().catch(()=>{})});
 
 // ---------- online (Firebase) ----------
 function fbInit(){if(FB)return FB;if(!window.firebase||!window.FB_CONFIG)return null;try{firebase.initializeApp(window.FB_CONFIG);FB={auth:firebase.auth(),db:firebase.database()};if(/[?&]np=1/.test(location.search))FB.auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
@@ -704,10 +705,10 @@ window.addEventListener('unhandledrejection',e=>{try{track('js_error',{msg:('pro
 // ---------- intro video ----------
 function showIntro(first){const v=$('introV'),box=$('intro');hush();curMusic&&curMusic.pause();box.classList.add('on');$('introSnd').style.display='none';v.currentTime=0;v.muted=!!(SV.muted||SV.offVox&&SV.offMus);
   v.play().catch(()=>{v.muted=true;$('introSnd').style.display='block';v.play().catch(()=>{})});track('intro_start',{first:first?1:0});
-  const end=()=>{v.pause();box.classList.remove('on');SV.introSeen=1;save();v.onended=null;if(!SV.muted&&!SV.offMus)curMusic&&curMusic.play().catch(()=>{});if(state==='home')setTimeout(dailyReward,300)};
+  const end=()=>{v.pause();box.classList.remove('on');window.__introPend=false;SV.introSeen=1;save();v.onended=null;if(state==='home'||state==='map')music('musica_menu',.3);if(state==='home'&&!greeted){greeted=true;setTimeout(()=>say('mielita_bienvenida'),600)}if(state==='home')setTimeout(dailyReward,1200)};
   v.onended=end;$('introSkip').onclick=()=>{track('intro_skip',{t:Math.round(v.currentTime)});end()};$('introSnd').onclick=()=>{v.muted=false;$('introSnd').style.display='none';v.play().catch(()=>{})}}
 $('bIntro').onclick=()=>{$('set').classList.remove('on');showIntro(false)};
-if(!SV.introSeen&&!pendingCh)setTimeout(()=>showIntro(true),200);
+if(!SV.introSeen&&!pendingCh)setTimeout(()=>showIntro(true),200);else window.__introPend=false;
 
 // ---------- update check (sideloaded APK) ----------
 async function checkUpdate(){try{if(!NATIVE)return;const mine=(document.querySelector('#home small').textContent.match(/\d+\.\d+(\.\d+)?/)||[''])[0];
