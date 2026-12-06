@@ -87,7 +87,7 @@ function makeLevel(w,l,vs,mixScale=1){
   if(l>=3){grid=grid.map((row,r)=>{const m=row.slice().reverse();return r%2?m.slice(1).concat(['']):m})}
   const idx=w*LV_PER+l,d=Math.min(1,Math.max(0,idx-1)/40);
   // mix colors: speckle the big single-color areas with small patches of other colors
-  if(idx>=2&&mixScale>.1){const RM=rng(77+w*31+l*7+(vs?9:0));const used=[...new Set(grid.flat().filter(Boolean))];
+  if(idx>=2&&mixScale>.1){const RM=rng(77+w*31+l*7+(vs?9:0)+(OPT.seed||0)*104729);const used=[...new Set(grid.flat().filter(Boolean))];
     const extra=idx<10?1:2;const pal=used.slice();for(const c of world.colors.concat(Object.keys(COL)))if(pal.length<Math.min(8,used.length+extra)&&!pal.includes(c))pal.push(c);
     const cells=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(grid[r][c])cells.push([r,c]);
     const f=Math.min(.15,.06+d*.1)*mixScale;let todo=Math.round(cells.length*f);const cnt0={};for(const k of pal)cnt0[k]=0;for(const[r,c]of cells)cnt0[grid[r][c]]++;
@@ -102,7 +102,7 @@ function makeLevel(w,l,vs,mixScale=1){
   // target: chance that random tapping wins
   const WT=[.95,.88,.82,.78,.75,.72,.70,.68,.65,.63,.60,.58,.57,.55,.54,.52,.50,.48,.45,.40];const LT=[1,1,.8,1.08,.72];
   const target=idx<2?.97:Math.min(.95,WT[w]*LT[l]*.75);
-  const R0=rng(1000+w*97+l*13+(vs?555:0));let best=null,bErr=1e9;
+  const R0=rng(1000+w*97+l*13+(vs?555:0)+(OPT.seed||0)*7919);let best=null,bErr=1e9;
   const tStart=Date.now();
   for(let attempt=0;attempt<(OPT.att||40);attempt++){if(best&&Date.now()-tStart>OPT.soft||Date.now()-tStart>OPT.hard)break;
     const R=rng(Math.floor(R0()*1e9)+attempt);const E=1-(OPT.ease||0);const noise=(attempt%20)*.5*(1+d)*E;const list=[];
@@ -135,7 +135,7 @@ let G=null,state='home',parts=[],floats=[],ai=null;
 function startLevel(w,l,vs=false,ex={}){
   const lv=makeLevel(w,l,vs);
   G={w,l,vs,grid:lv.grid,lanes:lv.lanes,N:lv.N,slots:Array(lv.N).fill(null),total:lv.total,collected:0,score:0,moves:0,t0:performance.now(),tEnd:0,
-     active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false,daily:!!ex.daily,ch:ex.ch||0};
+     active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false,preview:-1,prevSet:null,daily:!!ex.daily,ch:ex.ch||0};
   const world=WORLDS[w];img('fondo_'+world.id+'.jpg');img('mundo_'+world.id+'.webp');
   parts=[];floats=[];
   showScreen('game');music(vs?'musica_versus':(w%2?'musica_juego_2':'musica_juego_1'),.28);
@@ -148,7 +148,7 @@ function startLevel(w,l,vs=false,ex={}){
   else if(ex.ch)showTip('Reto de tu amigo: haz más de '+ex.ch+' puntos en este panal.','reina_mielita');
   else if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
-  else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar.','reina_mielita');
+  else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar. Mantén pulsada una abeja para ver qué celdas recogería.','reina_mielita');
   else if(SV.pwNew&&!vs){const p=SV.pwNew;SV.pwNew=null;save();showTip('¡Poder nuevo! '+PW_NAME[p]+': '+PW_DESC[p]+'. Lo encuentras a la derecha.','reina_mielita_feliz')}
   else showTip(null);
 }
@@ -293,8 +293,13 @@ function usePower(p){
 cv.addEventListener('pointerdown',e=>{
   if(state!=='play'||G.busy)return;const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
   for(let l=0;l<3;l++){if(!G.lanes[l].length)continue;const[bx,by]=laneXY(l,0);if(Math.abs(x-bx)<62&&Math.abs(y-by)<55){
-    const b=G.lanes[l].shift();G.moves++;G.hint=-1;showTip(null);launch(b,[bx,by]);return}}
+    press={l,G,tm:setTimeout(()=>{if(press&&press.G===G&&G.lanes[l].length){G.preview=l;G.prevSet=previewSet(G.lanes[l][0]);press.shown=true}},380)};return}}
 });
+let press=null;
+function previewSet(b){const g2=cloneG(G.grid);const got=collectInstant(g2,b.k,b.n,G.nectar);const S=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(G.grid[r][c]&&!g2[r][c])S.push([r,c]);return{S,got,n:b.n}}
+function pressEnd(fire){if(!press)return;clearTimeout(press.tm);const p=press;press=null;if(G&&p.G===G){const shown=p.shown;G.preview=-1;G.prevSet=null;
+  if(fire&&!shown&&state==='play'&&!G.busy&&G.lanes[p.l].length){const[bx,by]=laneXY(p.l,0);const b=G.lanes[p.l].shift();G.moves++;G.hint=-1;showTip(null);launch(b,[bx,by])}}}
+cv.addEventListener('pointerup',()=>pressEnd(true));cv.addEventListener('pointercancel',()=>pressEnd(false));cv.addEventListener('pointerleave',()=>pressEnd(false));
 
 // ---------- update ----------
 function update(dt,now){
@@ -336,6 +341,9 @@ function draw(now){
   const any=(G.active&&G.active.any)||G.nectar;
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=G.grid[r][c];if(!k)continue;const[x,y]=cellXY(r,c);const ok=reach(G.grid,r,c,any);
     hex(IMG['celda_'+k+'.webp'],x,y,cw+1,ok?1:.62);if(ok&&state==='play'){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,cw*.17,0,7);ctx.stroke()}}
+  if(G.prevSet){const P=G.prevSet,pulse=.6+.4*Math.sin(now/120);ctx.fillStyle='rgba(60,30,10,.35)';rr(BX-14,BY-12,BW+28,BH+24,26);ctx.fill();
+    for(const[r,c]of P.S){const[x,y]=cellXY(r,c);hex(IMG['celda_'+G.lanes[G.preview][0].k+'.webp'],x,y,(cw+1)*(1+.12*pulse),1);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,cw*.3,0,7);ctx.stroke()}
+    txt(P.got?'Recogería '+P.got+' de '+P.n+(P.got<P.n?' · '+(P.n-P.got)+' a esperar':''):'No alcanza ninguna: se iría a esperar',W/2,BY+BH+18,19,'#fff')}
   for(const c of G.cells){const s=c.life;hex(IMG['celda_'+c.k+'.webp'],c.x,c.y,(cw+1)*(.4+.6*s)*(1+.25*(1-s)),s)}
   for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/.6);ctx.fillStyle=COL[p.k];ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fill()}ctx.globalAlpha=1;
   // header
@@ -425,6 +433,7 @@ for(const id of ['shopAv','profAv'])$(id).addEventListener('click',e=>{const b=e
 $('bShop').onclick=()=>{unlockAudio();renderShop();$('shop').classList.add('on')};$('bShopX').onclick=()=>{$('shop').classList.remove('on');updChip();if(state==='map')renderMap()};
 $('chip').onclick=()=>{unlockAudio();renderProf();$('prof').classList.add('on')};
 $('bProfX').onclick=()=>{SV.name=($('profName').value.trim()||'Jugador').slice(0,14);save();updChip();$('prof').classList.remove('on')};
+if(!SV.seen09){SV.seen09=1;save();setTimeout(()=>toast('Nuevo: Reto del día, Misiones y Álbum'),900)}
 updChip();if(pendingCh)setTimeout(()=>toast('¡Un amigo te retó! Toca Jugar para aceptar'),600);
 function maxWorld(){let m=0;for(let w=0;w<WORLDS.length;w++)if(unlocked(w,0))m=w;return m}
 let vsPick=null;
