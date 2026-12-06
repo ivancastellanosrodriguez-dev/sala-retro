@@ -188,7 +188,7 @@ function afterMove(){
 }
 function calcStars(){return 1+(G.maxSlots<=Math.floor(G.N/2)?1:0)+(G.powersUsed?0:1)}
 function win(){
-  if(state!=='play')return;state='end';G.tEnd=performance.now();
+  if(state!=='play')return;$('bAgain').style.display='';state='end';G.tEnd=performance.now();
   if(G.vs){endVs(true);return}
   const s=calcStars(),k=key(G.w,G.l),secs=Math.round((G.tEnd-G.t0)/1000);
   const timeBonus=Math.max(0,300-secs*3),freeBonus=(G.N-G.maxSlots)*100;G.score+=timeBonus+freeBonus;
@@ -254,7 +254,7 @@ function shareText(){const st='⭐'.repeat(G.stars||0);const url=location.origin
 function share(){const{t,url}=shareText();if(navigator.share){navigator.share({text:t,url}).catch(()=>{})}else{window.open('https://wa.me/?text='+encodeURIComponent(t+' '+url),'_blank')}}
 let pendingCh=null;(function(){const m=/[?&]r=(\d+)\.(\d+)\.(\d+)/.exec(location.search);if(m){const w=+m[1],l=+m[2],sc=+m[3];if(w<WORLDS.length&&l<LV_PER)pendingCh=[w,l,sc]}})();
 function lose(why){
-  if(state!=='play')return;state='end';sfx.bad();duck(.1);
+  if(state!=='play')return;$('bRetry').textContent='Reintentar';$('bAgain').style.display='';state='end';sfx.bad();duck(.1);
   if(G.vs){endVs(false,why);return}
   say('jingle_derrota',.9);setTimeout(()=>say('mielita_derrota'),900);
   $('loseT').textContent='¡Ay, casi!';$('losePic').src='a/derrota.webp';
@@ -262,7 +262,7 @@ function lose(why){
   setTimeout(()=>$('lose').classList.add('on'),600);
 }
 function endVs(playerWon,why){
-  const k='vs',on=ai&&ai.online,nm=on?ai.name:'Zumbot';if(on)netSend('end',playerWon?'win':'stuck',true);
+  const k='vs',on=ai&&ai.online,nm=on?ai.name:'Zumbot';$('bAgain').style.display=on?'none':'';$('bRetry').textContent=on?'Revancha':'Reintentar';if(on)netSend('end',playerWon?'win':'stuck',true);
   if(playerWon){SV.vsWins++;SV.honey+=10;misAdd('vs',1);G.stars=0;save();say('jingle_victoria',.9);if(!on)setTimeout(()=>say('zumbot_pierde'),900);
     $('stars').innerHTML='';$('winT').textContent='¡Le ganaste a '+nm+'!';$('winPic').src=on?'a/avatar_'+ai.av+'.webp':'a/zumbot_triste.webp';
     $('winTbl').innerHTML=[['Tus puntos',G.score],['Tiempo',Math.round((G.tEnd-G.t0)/1000)+' s'],['Avance de '+nm,Math.round(100*ai.collected/G.total)+'%'],['Duelos ganados',SV.vsWins],['Miel ganada','+10']].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
@@ -367,7 +367,7 @@ function draw(now){
   for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/.6);ctx.fillStyle=p.k==='hielo'?'#dff6ff':COL[p.k];ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fill()}ctx.globalAlpha=1;
   // header
   const mi=IMG['mundo_'+world.id+'.webp'];if(mi&&mi.complete)ctx.drawImage(mi,74,10,54,54);
-  txt(G.vs?'Contra Zumbot':'Nivel '+(G.w+1)+'-'+(G.l+1),134,22,20);
+  txt(G.vs?(ai&&ai.online?'Duelo en línea':'Contra Zumbot'):'Nivel '+(G.w+1)+'-'+(G.l+1),134,22,20);
   const el=state==='play'?now-G.t0:G.tEnd-G.t0;
   const pills=G.vs?[['Puntos',G.score],['Tiempo',fmtT(el)]]:[['Puntos',G.score],['Mov.',G.moves],['Tiempo',fmtT(el)]];let px=134;
   for(const[lb,v]of pills){const w2=lb==='Puntos'?84:62;ctx.fillStyle='rgba(255,247,230,.92)';rr(px,40,w2,30,12);ctx.fill();ctx.strokeStyle='#e0a321';ctx.lineWidth=2;ctx.stroke();
@@ -464,7 +464,7 @@ const BACK=()=>G&&(G.vs||G.daily||G.ch)?'home':'map';
 $('gBack').onclick=()=>showScreen(BACK());
 const EX=()=>({daily:G.daily,ch:G.ch});
 $('gRe').onclick=()=>{if(G)startLevel(G.w,G.l,G.vs,EX())};
-$('bAgain').onclick=()=>startLevel(G.w,G.l,G.vs,EX());$('bRetry').onclick=()=>startLevel(G.w,G.l,G.vs,EX());
+$('bAgain').onclick=()=>startLevel(G.w,G.l,G.vs,EX());$('bRetry').onclick=()=>{if(ai&&ai.online){findMatch();return}startLevel(G.w,G.l,G.vs,EX())};
 $('bNext').onclick=()=>{if(G.vs){if(ai&&ai.online){findMatch();return}$('bVs').onclick();return}const n=nextLevel(G.w,G.l);if(n)startLevel(n[0],n[1])};
 $('bMap').onclick=()=>showScreen(BACK());$('bMap2').onclick=()=>showScreen(BACK());
 $('pPista').onclick=()=>usePower('pista');$('pNectar').onclick=()=>usePower('nectar');$('pHumo').onclick=()=>usePower('humo');
