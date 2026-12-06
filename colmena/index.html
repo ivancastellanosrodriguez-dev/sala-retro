@@ -172,6 +172,7 @@ body.novib #lose.on .card,body.novib #lose.on #losePic{animation:none}
 #chip img{width:6cqh;height:6cqh;border-radius:50%;background:#fff}
 #chip b::before{content:"🍯 ";}#chip i{font-style:normal;color:#e0601a}#chip i:empty{display:none}
 .setopts label{font-size:2.6cqh;padding:1cqh 0}#intro{position:absolute;inset:0;z-index:20;background:#000;display:none}#intro.on{display:block}#intro video{width:100%;height:100%;object-fit:cover}#introSkip,#introSnd{position:absolute;font:inherit;font-weight:700;border:0;border-radius:99px;background:rgba(0,0,0,.55);color:#fff;padding:1.2cqh 3cqh;font-size:2.4cqh;min-height:44px}#introSkip{right:4%;top:4%}#introSnd{left:4%;top:4%;display:none}
+#upd{display:none;position:absolute;left:5%;right:5%;top:12%;z-index:4;font:inherit;font-weight:700;font-size:2.1cqh;border:0;border-radius:2cqh;padding:1.2cqh;background:#3fae3a;color:#fff;box-shadow:0 .6cqh 0 #2a7d27}#upd.on{display:block}
 .gdays{display:grid;grid-template-columns:repeat(4,1fr);gap:1.2cqh;width:100%;margin:2cqh 0}.gd{background:#fff;border:.4cqh solid #e9c27a;border-radius:2cqh;padding:1cqh .4cqh;font-size:1.7cqh;font-weight:700;color:#8a5a2b}.gd b{display:block;font-size:2.3cqh;margin-top:.4cqh}.gd span{display:block;font-size:1.5cqh}.gd.done{background:#e3f6d3;border-color:#7ed957;color:#3c7a26}.gd.today{background:#ffe27a;border-color:#e9a21c;animation:hP .7s cubic-bezier(.3,1.8,.5,1)}.gd.d7{grid-column:span 2}
 #profName{font:inherit;font-size:2.6cqh;text-align:center;border:.4cqh solid var(--miel);border-radius:2cqh;padding:.8cqh;width:70%;margin:1cqh 0}
 #toast{position:absolute;left:50%;top:13%;transform:translateX(-50%);z-index:6;display:none}
@@ -183,14 +184,14 @@ body.novib #lose.on .card,body.novib #lose.on #losePic{animation:none}
 <div id="bd"></div><div id="wrap"><div id="stage">
 <canvas id="cv" aria-label="Tablero del juego"></canvas>
 
-<div class="scr on" id="home"><button class="rb" id="hSet" aria-label="Ajustes" style="position:absolute;right:4%;top:3%;z-index:3">⚙</button>
+<div class="scr on" id="home"><button id="upd"></button><button class="rb" id="hSet" aria-label="Ajustes" style="position:absolute;right:4%;top:3%;z-index:3">⚙</button>
   <button id="chip" aria-label="Tu perfil"><img id="chipI" src="a/avatar_1.webp" alt=""><span id="chipN">Jugador</span><b id="chipH">0</b><i id="chipS"></i></button>
   <img class="logo" src="a/logo.webp" alt="Colmena">
   <button class="btn" id="bPlay">Jugar</button>
   <button class="btn b" id="bVs"><img src="a/zumbot.webp" alt="" style="height:4cqh">Duelos</button>
   <button class="btn" id="bDaily" style="background:#ff7bc0;box-shadow:0 .9cqh 0 #c2508c">Reto del día<span id="dailyDot" class="dot"></span></button>
   <div class="row"><button class="btn y sm" id="bMis">Misiones<span id="misDot" class="dot"></span></button><button class="btn y sm" id="bAlb">Álbum</button><button class="btn y sm" id="bShop">Tienda</button></div>
-  <small>Versión de prueba 0.25 · 20 mundos · 100 niveles</small>
+  <small>Versión de prueba 0.26 · 20 mundos · 100 niveles</small>
 </div>
 
 <div class="scr" id="map">
@@ -270,8 +271,8 @@ body.novib #lose.on .card,body.novib #lose.on #losePic{animation:none}
 <script src="a/fb/firebase-database-compat.js"></script>
 <script src="a/fb/firebase-analytics-compat.js"></script>
 <script src="a/fb/firebase-remote-config-compat.js"></script>
-<script src="firebase_config.js?v=0.25"></script>
-<script src="levels.js?v=0.25"></script>
-<script src="niveles.js?v=0.25"></script>
-<script src="game.js?v=0.25"></script>
+<script src="firebase_config.js?v=0.26"></script>
+<script src="levels.js?v=0.26"></script>
+<script src="niveles.js?v=0.26"></script>
+<script src="game.js?v=0.26"></script>
 </body></html>

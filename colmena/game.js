@@ -118,13 +118,13 @@ function makeLevel(w,l,vs,mixScale=1){
     if(cand.length&&mx>=4){const[kr,kc]=cand[Math.floor(RK()*cand.length)];const kl=L0[kr][kc];grid[kr][kc]+=KEY;const fr=.1+.02*(w-4);
       for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(grid[r][c]&&!grid[r][c].endsWith(KEY)&&L0[r][c]>kl&&L0[r][c]<=kl+4&&RK()<fr*2.2)grid[r][c]+=LOCK}}
   if(w>=8&&w<=11){const RF=rng(313+w*41+l*11+(OPT.seed||0)*7);const fr=.07+.02*(w-8);for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(grid[r][c]&&RF()<fr)grid[r][c]+=ICE}
-  const N=idx<2?5:idx<75?4:3;
+  const N=OPT.N||(idx<2?5:idx<75?4:3);
   const cellsN=grid.flat().filter(Boolean).length,sc=Math.max(1,cellsN/110);const big=Math.round(Math.max(5,10-5*d)*sc),sizes=[big,Math.max(3,big-Math.round(2*sc)),big+Math.round(sc),Math.max(3,Math.round(3*sc))];
   const Lr=layers(grid),cnt={},lay={};
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const v=grid[r][c];if(v){const k=bk(v),e=v.endsWith(ICE)?2:1;cnt[k]=(cnt[k]||0)+e;lay[k]=(lay[k]||0)+Lr[r][c]*e}}
   // target: chance that random tapping wins
   const WT=[.95,.88,.82,.78,.75,.72,.70,.68,.65,.63,.60,.58,.57,.55,.54,.52,.50,.48,.45,.40];const LT=[1,1,.8,1.08,.72];
-  const target=idx<2?.97:Math.min(.95,WT[w]*LT[l]*.75);
+  const target=OPT.target!=null?OPT.target:idx<2?.97:Math.min(.95,WT[w]*LT[l]*.75);
   const R0=rng(1000+w*97+l*13+(vs?555:0)+(OPT.seed||0)*7919);let best=null,bErr=1e9;
   const tStart=Date.now();
   for(let attempt=0;attempt<(OPT.att||40);attempt++){if(best&&Date.now()-tStart>OPT.soft||Date.now()-tStart>OPT.hard)break;
@@ -179,6 +179,7 @@ function startLevel(w,l,vs=false,ex={}){
   else if(w===12&&l===0&&!vs)showTip('¡Abeja arcoíris! Recoge 3 celdas de cualquier color que estén libres. Úsala para destapar el color que te estorba.','reina_mielita');
   else if(w===16&&l===0&&!vs)showTip('¡Celdas misteriosas! Las celdas con signo de pregunta no muestran su color hasta que quedan libres. Planea con cuidado.','reina_mielita');
   else if(w===8&&l===0&&!vs)showTip('¡Celdas congeladas! La primera abeja de ese color que llega rompe el hielo y gasta 1 de su número. Después ya se puede recoger.','reina_mielita');
+  else if(l===4&&!vs&&!ex.daily&&!ex.ch)showTip('🔥 ¡Nivel difícil! Es el jefe del mundo: piensa cada jugada y usa una pista si te atoras.','reina_mielita');
   else if(SV.pwNew&&!vs){const p=SV.pwNew;SV.pwNew=null;save();showTip('¡Poder nuevo! '+PW_NAME[p]+': '+PW_DESC[p]+'. Lo encuentras a la derecha.','reina_mielita_feliz')}
   else showTip(null);
 }
@@ -197,7 +198,7 @@ function finishActive(){
   if(a.n>0&&gone(G.grid,a.k)){floats.push({x:a.x,y:a.y-20,t:'¡Ya no hay de su color!',life:1.1});a.n=0}
   if(a.n<=0){sfx.done();const bonus=50;G.score+=bonus;floats.push({x:a.x,y:a.y-20,t:'+'+bonus,life:1});if(a.combo>=10&&!G.vs)say(a.combo>=15?'mielita_increible':'mielita_muy_bien',.9);afterMove();return}
   const i=G.slots.indexOf(null);if(i<0){lose('slots');return}
-  G.slots[i]={k:a.k,n:a.n,pop:1};sfx.slot();G.maxSlots=Math.max(G.maxSlots,G.slots.filter(Boolean).length);
+  G.slots[i]={k:a.k,n:a.n,pop:1};sfx.slot();{const was=G.maxSlots<=Math.floor(G.N/2);G.maxSlots=Math.max(G.maxSlots,G.slots.filter(Boolean).length);if(was&&G.maxSlots>Math.floor(G.N/2)&&!G.vs&&!G.daily&&!G.ch)toast('Se fue una estrella: usaste más de '+Math.floor(G.N/2)+' lugares de espera')}
   if(G.slots.filter(Boolean).length===G.N-1&&!G.warned){G.warned=true;toast('¡Cuidado! Solo queda un lugar de espera');if(!G.vs&&G.N===5)say('mielita_tutorial_2',.9)}
   afterMove();
 }
@@ -435,6 +436,12 @@ function draw(now){
   for(const[lb,v]of pills){const w2=lb==='Puntos'?84:62;ctx.fillStyle='rgba(255,247,230,.92)';rr(px,40,w2,30,12);ctx.fill();ctx.strokeStyle='#e0a321';ctx.lineWidth=2;ctx.stroke();
     ctx.fillStyle='#a06a2c';ctx.font='600 9px Fredoka,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(lb.toUpperCase(),px+w2/2,48);
     ctx.fillStyle='#6b3d1f';ctx.font='700 15px Fredoka,sans-serif';ctx.fillText(v,px+w2/2,61);px+=w2+6}
+  if(!G.vs&&!G.daily&&!G.ch){const half=Math.floor(G.N/2),c2=G.maxSlots<=half,c3=!G.powersUsed,now2=G.slots.filter(Boolean).length;
+    const it=[['Vacía el panal',true],['Máx. '+half+' en espera ('+Math.min(now2,9)+'/'+half+')',c2],['Sin poderes',c3]];
+    ctx.font='700 11px Fredoka,sans-serif';const ws=it.map(t=>ctx.measureText(t[0]).width+20);const tot=ws.reduce((x,y)=>x+y,0)+12;let sx=W/2-tot/2;
+    ctx.fillStyle='rgba(60,35,15,.55)';rr(sx-8,75,tot+2,18,9);ctx.fill();
+    it.forEach(([t,ok],i)=>{ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle=ok?'#ffd84d':'rgba(255,255,255,.35)';ctx.font='700 12px Fredoka,sans-serif';ctx.fillText('★',sx,84.5);
+      ctx.font='700 11px Fredoka,sans-serif';ctx.fillStyle=ok?'#fff':'rgba(255,255,255,.45)';ctx.fillText(t,sx+13,84.5);if(!ok){ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(sx+12,84.5);ctx.lineTo(sx+13+ctx.measureText(t).width,84.5);ctx.stroke()}sx+=ws[i]+6})}
   // progress bars
   if(G.vs&&ai){
     const zi=ai.online?img('avatar_'+ai.av+'.webp'):IMG['zumbot.webp'];ctx.fillStyle='rgba(255,247,230,.92)';rr(294,10,176,58,14);ctx.fill();ctx.strokeStyle='#e0a321';ctx.lineWidth=2;ctx.stroke();
@@ -701,4 +708,11 @@ function showIntro(first){const v=$('introV'),box=$('intro');hush();curMusic&&cu
   v.onended=end;$('introSkip').onclick=()=>{track('intro_skip',{t:Math.round(v.currentTime)});end()};$('introSnd').onclick=()=>{v.muted=false;$('introSnd').style.display='none';v.play().catch(()=>{})}}
 $('bIntro').onclick=()=>{$('set').classList.remove('on');showIntro(false)};
 if(!SV.introSeen&&!pendingCh)setTimeout(()=>showIntro(true),200);
+
+// ---------- update check (sideloaded APK) ----------
+async function checkUpdate(){try{if(!NATIVE)return;const mine=(document.querySelector('#home small').textContent.match(/\d+\.\d+(\.\d+)?/)||[''])[0];
+  const r=await fetch('https://ivancastellanosrodriguez-dev.github.io/sala-retro/colmena/version.json?'+Date.now(),{cache:'no-store'});const j=await r.json();
+  const cmp=(x,y)=>{const A=x.split('.').map(Number),B=y.split('.').map(Number);for(let i=0;i<3;i++){const d=(A[i]||0)-(B[i]||0);if(d)return d}return 0};
+  if(j.v&&mine&&cmp(j.v,mine)>0){const b=$('upd');b.textContent='⬇ Hay una versión nueva ('+j.v+'). Toca para descargar';b.classList.add('on');b.onclick=()=>{track('update_tap',{v:j.v});window.open(j.url||'https://ivancastellanosrodriguez-dev.github.io/sala-retro/colmena/descargar.html','_blank')}}}catch(e){}}
+setTimeout(checkUpdate,4000);
 }
