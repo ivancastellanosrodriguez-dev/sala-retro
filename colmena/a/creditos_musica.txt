@@ -1,0 +1,19 @@
+CRÉDITOS DE MÚSICA - JUEGO COLMENA (versión 2, 6 dic 2026)
+Música temporal de Pixabay (Pixabay Content License: uso comercial permitido,
+sin atribución obligatoria). Todas SIN "Content ID Registered".
+Cuando regresen los créditos de Suno (19 dic) se puede rehacer a la medida.
+
+musica_menu        "Happy Whistle Ukulele" - 331music
+                   https://pixabay.com/music/happy-childrens-tunes-happy-whistle-ukulele-638810/
+musica_juego_1     "Funky Man" - AlexGuz
+                   https://pixabay.com/music/funk-funky-man-279021/
+musica_juego_2     "Stylish Funk Smooth Party" - MiroMaxMusic
+                   https://pixabay.com/music/funk-stylish-funk-smooth-party-no-copyright-620664/
+musica_versus      "Cartoon Battle" - Alex_Besss
+                   https://pixabay.com/music/adventure-cartoon-battle-445629/
+jingle_victoria    "Victory Fanfare" - Universfield
+                   https://pixabay.com/sound-effects/musical-victory-fanfare-152480/
+jingle_victoria_alternativa  "Tadaa" - freesound_community
+                   https://pixabay.com/sound-effects/musical-tadaa-47995/
+jingle_derrota     "Violin Lose 1" - floraphonic
+                   https://pixabay.com/sound-effects/musical-violin-lose-1-175615/
