@@ -1,1 +1,2 @@
 window.FB_CONFIG={apiKey:"AIzaSyDHOA29N4LuGprOyebotBDW2aJiW0BqGoY",authDomain:"colmena-juego.firebaseapp.com",projectId:"colmena-juego",storageBucket:"colmena-juego.firebasestorage.app",messagingSenderId:"950055552220",appId:"1:950055552220:web:f556591d3a8deadea92019",measurementId:"G-1LXNGMCCGL"};
+window.GOOGLE_WEB_CLIENT_ID="950055552220-nc6iqbpn3mfrrj73rid19q06fljq9b2t.apps.googleusercontent.com";

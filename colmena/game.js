@@ -583,11 +583,21 @@ function track(n,p){try{if(!fbInit())return;if(!FB.an&&firebase.analytics)FB.an=
 function gUser(){return FB&&FB.auth.currentUser}
 function renderAcct(){const e=$('acct');if(!e)return;const u=gUser();
   if(u&&!u.isAnonymous)e.innerHTML='<span>Conectado con Google'+(u.email?' ('+u.email.replace(/(.{2}).*@/,'$1…@')+')':'')+'. Tu avance se guarda en la nube.</span><a id="bLogout">Cerrar sesión</a>';
-  else if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())e.innerHTML='<span>Entrar con Google llega en la próxima versión de la app. Tu avance se guarda en este celular.</span>';
+  else if(isNat()&&!(window.GOOGLE_WEB_CLIENT_ID&&natSL()))e.innerHTML='<span>Entrar con Google llega en la próxima versión de la app. Tu avance se guarda en este celular.</span>';
   else e.innerHTML='<button class="btn gg" id="bGoogle"><b>G</b> Entrar con Google</button><span>Guarda tu avance y juega en línea con tu nombre.</span>';
   const g=$('bGoogle');if(g)g.onclick=googleLogin;const o=$('bLogout');if(o)o.onclick=()=>{FB.auth.signOut().then(()=>{toast('Sesión cerrada');renderAcct()})}}
 async function ensureAuth(){if(!fbInit())throw new Error('offline');const u=gUser();if(u)return u;return (await FB.auth.signInAnonymously()).user}
-async function googleLogin(){if(!fbInit()){toast('Sin conexión');return}const pv=new firebase.auth.GoogleAuthProvider();
+function isNat(){return !!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())}
+function natSL(){return window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SocialLogin}
+let slInit=null;
+async function googleLoginNative(){const SL=natSL();
+  try{if(!slInit)slInit=SL.initialize({google:{webClientId:window.GOOGLE_WEB_CLIENT_ID,skipAuthOnlyAuthorizationAfterSignIn:true}});await slInit;
+    const res=await SL.login({provider:'google',options:{}});const tok=res&&res.result&&res.result.idToken;if(!tok)throw {code:'no-token'};
+    const cred=firebase.auth.GoogleAuthProvider.credential(tok);const cur=gUser();
+    if(cur&&cur.isAnonymous){try{await cur.linkWithCredential(cred)}catch(e){if(e.code==='auth/credential-already-in-use'||e.code==='auth/email-already-in-use')await FB.auth.signInWithCredential(cred);else throw e}}else await FB.auth.signInWithCredential(cred);
+    const u=gUser();if(u&&(SV.name==='Jugador'||!SV.name)&&u.displayName){SV.name=u.displayName.split(' ')[0].slice(0,14);save();renderProf();updChip()}await cloudSync();toast('¡Entraste con Google!');track('login',{method:'google_native'});renderAcct()}
+  catch(e){const m=String((e&&(e.code||e.message))||e);if(/cancel/i.test(m))return;console.warn('glogin',e);toast('No se pudo entrar con Google ('+m.slice(0,40)+')')}}
+async function googleLogin(){if(!fbInit()){toast('Sin conexión');return}if(isNat()&&natSL()&&window.GOOGLE_WEB_CLIENT_ID)return googleLoginNative();const pv=new firebase.auth.GoogleAuthProvider();
   try{const cur=gUser();if(cur&&cur.isAnonymous){try{await cur.linkWithPopup(pv)}catch(e){if(e.code==='auth/credential-already-in-use'&&e.credential)await FB.auth.signInWithCredential(e.credential);else throw e}}else await FB.auth.signInWithPopup(pv);
     const u=gUser();if(u&&(SV.name==='Jugador'||!SV.name)&&u.displayName){SV.name=u.displayName.split(' ')[0].slice(0,14);save();renderProf();updChip()}await cloudSync();toast('¡Entraste con Google!');renderAcct()}
   catch(e){const c=e&&e.code;if(c==='auth/popup-blocked'||c==='auth/operation-not-supported-in-this-environment'||c==='auth/web-storage-unsupported'){toast('Abriendo Google…');try{await FB.auth.signInWithRedirect(pv);return}catch(e2){}}

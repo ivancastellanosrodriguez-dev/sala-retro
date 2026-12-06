@@ -3,7 +3,7 @@ name: Colmena APK de prueba
 on:
   push:
     branches: [main]
-    paths: ["colmena-app/**", ".github/workflows/colmena-apk.yml"]
+    paths: ["colmena-app/**", "colmena/**", ".github/workflows/colmena-apk.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,17 +27,27 @@ jobs:
           npm ci
           rm -rf www && cp -r ../colmena www
           npx cap sync android
-      - name: Compilar APK
+      - name: Compilar APK (y AAB firmado si hay llave)
         working-directory: colmena-app/android
         env:
           VERSION_CODE: ${{ github.run_number }}
+          KS_B64: ${{ secrets.COLMENA_KEYSTORE_B64 }}
+          KS_PW_IN: ${{ secrets.COLMENA_KEYSTORE_PW }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > $RUNNER_TEMP/up.jks
+            export KS_FILE=$RUNNER_TEMP/up.jks KS_PW="$KS_PW_IN"
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../../Colmena.apk
+            cp app/build/outputs/bundle/release/app-release.aab ../../Colmena.aab
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../../Colmena.apk
+          fi
       - name: Publicar en Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp colmena-app/android/app/build/outputs/apk/debug/app-debug.apk Colmena.apk
           gh release delete colmena-apk --yes --cleanup-tag || true
-          gh release create colmena-apk Colmena.apk --title "Colmena (APK de prueba)" --notes "Versión de prueba para instalar en Android. Anuncios en modo de prueba."
+          gh release create colmena-apk Colmena.apk $(ls Colmena.aab 2>/dev/null) --title "Colmena (APK de prueba)" --notes "Versión de prueba para instalar en Android. Anuncios en modo de prueba."
