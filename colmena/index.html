@@ -73,6 +73,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 .stars{font-size:5.6cqh;letter-spacing:1cqh;color:#e3d7c3;line-height:1}
 .stars b{color:var(--miel);text-shadow:0 .4cqh 0 #c98a1a}
 .card{position:relative}
+.rank{display:none;width:86%;background:#fff;border-radius:2cqh;padding:1cqh 1.6cqh;font-size:1.9cqh;text-align:left;box-shadow:0 .4cqh 0 #e6cf9f}.rank.on{display:block}.rank h5{margin:0 0 .6cqh;font-size:2.1cqh;text-align:center}.rank div{display:flex;align-items:center;gap:1cqh;padding:.2cqh 0}.rank div.me{background:#fff2a8;border-radius:1cqh}.rank img{width:3.2cqh;height:3.2cqh;border-radius:50%}.rank b{margin-left:auto}
 .mapIco{position:absolute;left:1.6cqh;top:1.6cqh;width:6.4cqh;height:6.4cqh;min-width:44px;min-height:44px;border-radius:50%;border:.4cqh solid #fff;background:var(--miel);box-shadow:0 .5cqh 0 #c98a1a;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;z-index:2}
 .mapIco:active{transform:translateY(.3cqh);box-shadow:0 .2cqh 0 #c98a1a}
 .stars span{display:inline-block;opacity:0;transform:scale(0)}
@@ -157,7 +158,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
   <button class="btn b" id="bVs"><img src="a/zumbot.webp" alt="" style="height:4cqh">Duelos</button>
   <button class="btn" id="bDaily" style="background:#ff7bc0;box-shadow:0 .9cqh 0 #c2508c">Reto del día<span id="dailyDot" class="dot"></span></button>
   <div class="row"><button class="btn y sm" id="bMis">Misiones<span id="misDot" class="dot"></span></button><button class="btn y sm" id="bAlb">Álbum</button><button class="btn y sm" id="bShop">Tienda</button></div>
-  <small>Versión de prueba 0.12 · 20 mundos · 100 niveles</small>
+  <small>Versión de prueba 0.13 · 20 mundos · 100 niveles</small>
 </div>
 
 <div class="scr" id="map">
@@ -178,7 +179,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 
 <div class="ov" id="win"><div class="card"><button class="mapIco" id="bMap" aria-label="Mapa"><svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="#fff7e6" stroke="#6b3d12" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="#6b3d12" stroke-width="1.4"/><circle cx="12" cy="10" r="1.6" fill="#f2545b"/></svg></button><div id="confetti"></div>
   <h2 id="winT">¡Lo lograste!</h2><div class="stars" id="stars"></div><div id="reveal"><img class="pic" id="winPic" src="a/victoria.webp" alt=""></div>
-  <div class="reward" id="reward"><img src="a/paquete_miel_chico.webp" alt=""><div><b id="rewN">+0</b><span id="rewS">de miel</span></div></div><div class="tbl" id="winTbl"></div><p id="winP"></p>
+  <div class="reward" id="reward"><img src="a/paquete_miel_chico.webp" alt=""><div><b id="rewN">+0</b><span id="rewS">de miel</span></div></div><div class="tbl" id="winTbl"></div><div class="rank" id="rank"></div><p id="winP"></p>
   <div class="row"><button class="btn" id="bNext">Siguiente</button><button class="btn y sm" id="bAgain">Repetir</button></div>
   <button class="btn g sm" id="bShare">Compartir y retar a un amigo</button></div></div>
 <div class="ov" id="lose"><div class="card"><button class="mapIco" id="bMap2" aria-label="Mapa"><svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="#fff7e6" stroke="#6b3d12" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="#6b3d12" stroke-width="1.4"/><circle cx="12" cy="10" r="1.6" fill="#f2545b"/></svg></button>
@@ -202,6 +203,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 <div class="ov" id="mis"><div class="card">
   <h2>Misiones del día</h2><p style="font-size:1.9cqh">Se renuevan cada día. Completa las tres para un premio extra.</p>
   <div id="misList" class="misl"></div>
+  <h2 style="font-size:3.4cqh;margin-top:1cqh">Logros</h2><p style="font-size:1.9cqh">Premios permanentes. Algunos regalan avatares.</p>
+  <div id="achList" class="misl"></div>
   <button class="btn y" id="bMisX">Cerrar</button></div></div>
 <div class="ov" id="alb"><div class="card">
   <h2>Álbum de la Colmena</h2><p style="font-size:1.9cqh" id="albP">Gana niveles para descubrir cada ilustración. Completa un mundo del álbum y ganas 50 de miel.</p>
@@ -220,8 +223,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;displa
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="firebase_config.js?v=0.12"></script>
-<script src="levels.js?v=0.12"></script>
-<script src="niveles.js?v=0.12"></script>
-<script src="game.js?v=0.12"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics-compat.js"></script>
+<script src="firebase_config.js?v=0.13"></script>
+<script src="levels.js?v=0.13"></script>
+<script src="niveles.js?v=0.13"></script>
+<script src="game.js?v=0.13"></script>
 </body></html>

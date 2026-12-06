@@ -158,7 +158,7 @@ let G=null,state='home',parts=[],floats=[],ai=null;
 function mkMyst(g,w,l,vs){const S=new Set();if(w<16)return S;const R=rng(4242+w*61+l*19+(vs?7:0)),fr=.3+.06*(w-16);for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(g[r][c]&&!exposedB(g,r,c)&&R()<fr)S.add(r*COLS+c);return S}
 function mystCell(x,y){const R=cw*.56;ctx.save();ctx.beginPath();for(let i=0;i<6;i++){const an=Math.PI/6+i*Math.PI/3;ctx.lineTo(x+R*Math.cos(an),y+R*Math.sin(an))}ctx.closePath();ctx.fillStyle='#8f7fa8';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.2;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold '+Math.round(cw*.7)+'px Fredoka,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('?',x,y+1);ctx.restore()}
 function startLevel(w,l,vs=false,ex={}){
-  const lv=makeLevel(w,l,vs);
+  const lv=makeLevel(w,l,vs);if(typeof track==='function')track(vs?'duel_start':'level_start',{world:w+1,level:l+1,lv:(w+1)+'-'+(l+1),online:ex.online?1:0,daily:ex.daily?1:0});
   G={w,l,vs,grid0:cloneG(lv.grid),grid:lv.grid,lanes:lv.lanes,N:lv.N,slots:Array(lv.N).fill(null),total:lv.total,collected:0,score:0,moves:0,t0:performance.now(),tEnd:0,
      myst:mkMyst(lv.grid,w,l,vs),active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false,preview:-1,prevSet:null,daily:!!ex.daily,ch:ex.ch||0};
   const world=WORLDS[w];img('fondo_'+world.id+'.jpg');img('mundo_'+world.id+'.webp');
@@ -209,11 +209,12 @@ function afterMove(){
 }
 function calcStars(){return 1+(G.maxSlots<=Math.floor(G.N/2)?1:0)+(G.powersUsed?0:1)}
 function win(){
-  if(state!=='play')return;$('bAgain').style.display='';state='end';G.tEnd=performance.now();
+  if(state!=='play')return;$('rank').classList.remove('on');$('bAgain').style.display='';state='end';G.tEnd=performance.now();
   if(G.vs){endVs(true);return}
   const s=calcStars(),k=key(G.w,G.l),secs=Math.round((G.tEnd-G.t0)/1000);
   const timeBonus=Math.max(0,300-secs*3),freeBonus=(G.N-G.maxSlots)*100;G.score+=timeBonus+freeBonus;
-  vib([40,60,40,60,90]);misAdd('wins',1);misAdd('stars',s);G.stars=s;
+  vib([40,60,40,60,90]);misAdd('wins',1);misAdd('stars',s);SV.wins=(SV.wins||0)+1;SV.bestCombo=Math.max(SV.bestCombo||0,G.bestCombo);if(s===3)SV.perfect=(SV.perfect||0)+1;
+  track('level_win',{world:G.w+1,level:G.l+1,lv:(G.w+1)+'-'+(G.l+1),stars:s,secs,moves:G.moves,powers:G.powersUsed,daily:G.daily?1:0});G.stars=s;
   if(G.daily||G.ch){winSpecial(s,secs);return}
   const wasOpen={};for(const p in PW_UNLOCK)wasOpen[p]=pwOpen(p);
   const first=!SV.stars[k];const prevStars=SV.stars[k]||0;const prevBest=SV.best[k]||0;
@@ -253,7 +254,7 @@ function winSpecial(s,secs){
   SV.honey+=honey;SV.seenTut=true;save();duck(.05);setTimeout(()=>say('jingle_victoria',1),1500);setTimeout(()=>say('mielita_victoria'),1000);
   $('winT').textContent=title;showIl();
   $('winTbl').innerHTML=[['Puntos',G.score],['Movimientos',G.moves],['Tiempo',secs+' s']].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
-  $('winP').textContent=msg;$('bNext').style.display='none';$('bShare').style.display='';
+  $('winP').textContent=msg;$('bNext').style.display='none';$('bShare').style.display='';if(G.daily)dailyRank(SV.dailyBest);
   setTimeout(()=>{$('win').classList.add('on');fanfare(s);celebrate(s,honey,'')},650);
 }
 function todayStr(){return dayStr(new Date())}
@@ -264,7 +265,15 @@ const MIS=[{t:'Gana 3 niveles',k:'wins',n:3,r:15},{t:'Consigue 6 estrellas',k:'s
 function misGet(){const t=todayStr();if(!SV.mis||SV.mis.day!==t)SV.mis={day:t,wins:0,stars:0,vs:0,cl:[0,0,0],bonus:0};return SV.mis}
 function misAdd(k,n){const m=misGet();const before=MIS.map(x=>m[x.k]>=x.n);m[k]+=n;MIS.forEach((x,i)=>{if(!before[i]&&m[x.k]>=x.n)setTimeout(()=>toast('¡Misión cumplida: '+x.t+'! Cobra tu premio en Misiones'),2600)});save()}
 function misReady(){const m=misGet();return MIS.some((x,i)=>!m.cl[i]&&m[x.k]>=x.n)||(!m.bonus&&m.cl.every(Boolean))}
-function renderMis(){const m=misGet();$('misList').innerHTML=MIS.map((x,i)=>{const v=Math.min(m[x.k],x.n);return '<div><span>'+x.t+'<br><small>'+v+'/'+x.n+'</small></span><progress max="'+x.n+'" value="'+v+'"></progress><button data-m="'+i+'"'+(m.cl[i]||v<x.n?' disabled':'')+'>'+(m.cl[i]?'Cobrado':'🍯'+x.r)+'</button></div>'}).join('')+
+function totStars(){let n=0;for(const k in SV.stars)n+=SV.stars[k]||0;return n}
+function worldsDone(){let n=0;for(let w=0;w<WORLDS.length;w++){let ok=true;for(let l=0;l<LV_PER;l++)if(!SV.stars[key(w,l)])ok=false;if(ok)n++}return n}
+const ACH=[{t:'Termina el mundo 1',v:worldsDone,n:1,r:30},{t:'Consigue 30 estrellas',v:totStars,n:30,r:40},{t:'Haz un combo de 20',v:()=>SV.bestCombo||0,n:20,r:40},
+  {t:'Gana 3 duelos',v:()=>SV.vsWins||0,n:3,r:40},{t:'Racha de 3 retos del día',v:()=>SV.dailyStreak||0,n:3,r:50},{t:'Gana 10 niveles con 3 estrellas',v:()=>SV.perfect||0,n:10,r:60},
+  {t:'Termina 5 mundos',v:worldsDone,n:5,r:100},{t:'Consigue 120 estrellas',v:totStars,n:120,r:120,av:7},{t:'Gana 20 duelos',v:()=>SV.vsWins||0,n:20,r:120,av:8},
+  {t:'Racha de 7 retos del día',v:()=>SV.dailyStreak||0,n:7,r:150},{t:'Termina los 20 mundos',v:worldsDone,n:20,r:300,av:6}];
+function achReady(){SV.ach=SV.ach||[];return ACH.some((a,i)=>!SV.ach[i]&&a.v()>=a.n)}
+function renderAch(){SV.ach=SV.ach||[];$('achList').innerHTML=ACH.map((a,i)=>{const v=Math.min(a.v(),a.n),got=SV.ach[i];return '<div><span>'+a.t+(a.av?' <img src="a/avatar_'+a.av+'.webp" alt="avatar" style="height:2.6cqh;vertical-align:middle">':'')+'<br><small>'+v+'/'+a.n+'</small></span><progress max="'+a.n+'" value="'+v+'"></progress><button data-a="'+i+'"'+(got||v<a.n?' disabled':'')+'>'+(got?'Cobrado':'🍯'+a.r)+'</button></div>'}).join('')}
+function renderMis(){renderAch();const m=misGet();$('misList').innerHTML=MIS.map((x,i)=>{const v=Math.min(m[x.k],x.n);return '<div><span>'+x.t+'<br><small>'+v+'/'+x.n+'</small></span><progress max="'+x.n+'" value="'+v+'"></progress><button data-m="'+i+'"'+(m.cl[i]||v<x.n?' disabled':'')+'>'+(m.cl[i]?'Cobrado':'🍯'+x.r)+'</button></div>'}).join('')+
   '<div><span><b>Premio por las tres</b></span><button data-m="b"'+(m.bonus||!m.cl.every(Boolean)?' disabled':'')+'>'+(m.bonus?'Cobrado':'🍯30')+'</button></div>'}
 // ---------- album ----------
 function albWon(w,b){for(let l=b;l<LV_PER;l+=3)if((SV.stars[key(w,l)]||0)>0)return true;return false}
@@ -289,11 +298,11 @@ function shareCard(){const cv=document.createElement('canvas');cv.width=1080;cv.
   x.fillStyle='#6b3d12';x.font='bold 76px '+F;x.fillText((G.vs?'':G.score+' puntos ')+'⭐'.repeat(G.vs?0:G.stars||0),540,1135);
   x.font='600 46px '+F;x.fillText('¿Me superas en el mismo panal? 🐝',540,1210);x.font='34px '+F;x.fillStyle='#8b5a2b';x.fillText('Toca el enlace para jugarlo',540,1275);
   return new Promise(res=>cv.toBlob(res,'image/png'))}
-async function share(){const{t,url}=shareText();
+async function share(){const{t,url}=shareText();track('share',{lv:G?(G.w+1)+'-'+(G.l+1):'',vs:G&&G.vs?1:0});
   try{const b=await shareCard();const f=b&&new File([b],'colmena_reto.png',{type:'image/png'});if(f&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:t+' '+url});return}}catch(e){if(e&&e.name==='AbortError')return}
   if(navigator.share){navigator.share({text:t,url}).catch(()=>{})}else{window.open('https://wa.me/?text='+encodeURIComponent(t+' '+url),'_blank')}}
 let pendingCh=null;(function(){const m=/[?&]r=(\d+)\.(\d+)\.(\d+)/.exec(location.search);if(m){const w=+m[1],l=+m[2],sc=+m[3];if(w<WORLDS.length&&l<LV_PER)pendingCh=[w,l,sc]}})();
-function lose(why){vib([140,80,140]);
+function lose(why){vib([140,80,140]);if(G&&!G.vs)track('level_lose',{world:G.w+1,level:G.l+1,lv:(G.w+1)+'-'+(G.l+1),why,collected:Math.round(100*G.collected/G.total),secs:Math.round((performance.now()-G.t0)/1000)});
   if(state!=='play')return;$('bRetry').textContent='Reintentar';$('bAgain').style.display='';state='end';sfx.bad();duck(.1);
   if(G.vs){endVs(false,why);return}
   say('jingle_derrota',.9);setTimeout(()=>say('mielita_derrota'),900);
@@ -301,7 +310,7 @@ function lose(why){vib([140,80,140]);
   $('loseP').textContent=why==='slots'?'Se llenaron los '+G.N+' lugares de espera. Piensa qué abeja mandar primero: las celdas solo se recogen desde abajo.':'Las abejas que quedan no alcanzan sus celdas.';
   setTimeout(()=>$('lose').classList.add('on'),600);
 }
-function endVs(playerWon,why){
+function endVs(playerWon,why){$('rank').classList.remove('on');track('duel_end',{won:playerWon?1:0,online:ai&&ai.online?1:0,why:why||''});
   const k='vs',on=ai&&ai.online,nm=on?ai.name:'Zumbot';$('bAgain').style.display=on?'none':'';$('bRetry').textContent=on?'Revancha':'Reintentar';if(on)netSend('end',playerWon?'win':'stuck',true);
   if(playerWon){SV.vsWins++;SV.honey+=10;misAdd('vs',1);G.stars=0;save();say('jingle_victoria',.9);if(!on)setTimeout(()=>say('zumbot_pierde'),900);
     $('stars').innerHTML='';$('winT').textContent='¡Le ganaste a '+nm+'!';$('winPic').src=on?'a/avatar_'+ai.av+'.webp':'a/zumbot_triste.webp';
@@ -336,7 +345,7 @@ function usePower(p){
   const need=SV.pw[p]>0?0:PW_COST[p];if(need&&SV.honey<need){toast('Necesitas '+need+' de miel');return}
   if(p==='humo'&&!G.slots.some(Boolean)){toast('El humo regresa una abeja de la espera a la fila');return}
   if(p==='nectar'&&G.nectar){toast('El néctar ya está listo');return}
-  if(need)SV.honey-=need;else SV.pw[p]--;G.powersUsed++;save();sfx.power();
+  if(need)SV.honey-=need;else SV.pw[p]--;G.powersUsed++;save();track('power_use',{power:p,paid:need?1:0,lv:(G.w+1)+'-'+(G.l+1)});sfx.power();
   if(p==='pista'){const st={g:cloneG(G.grid),lanes:G.lanes.map(L=>L.map(b=>({...b}))),slots:G.slots.map(s=>s&&{...s})};G.hint=pickGreedy(st);G.hintT=performance.now()+3500;toast('Esta abeja es buena opción')}
   if(p==='nectar'){G.nectar=true;toast('La siguiente abeja alcanza celdas por cualquier lado')}
   if(p==='humo'){let bi=-1;for(let i=0;i<G.N;i++)if(G.slots[i]&&(bi<0||G.slots[i].n>G.slots[bi].n))bi=i;const b=G.slots[bi];G.slots[bi]=null;
@@ -477,13 +486,14 @@ function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth(
 $('bPlay').onclick=()=>{unlockAudio();dailyReward();if(!greeted){greeted=true;say('mielita_bienvenida')}if(pendingCh){const c=pendingCh;pendingCh=null;startLevel(c[0],c[1],false,{ch:c[2]});return}showScreen('map')};
 $('bDaily').onclick=()=>{unlockAudio();dailyReward();const[w,l]=dailyPick();startLevel(w,l,false,{daily:true})};
 $('bMis').onclick=()=>{unlockAudio();renderMis();$('mis').classList.add('on')};$('bMisX').onclick=()=>{$('mis').classList.remove('on');updChip()};
+$('achList').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const i=+b.dataset.a,a=ACH[i];SV.ach=SV.ach||[];if(SV.ach[i]||a.v()<a.n)return;SV.ach[i]=1;SV.honey+=a.r;let m='¡Logro! +'+a.r+' miel';if(a.av&&!SV.avOwn.includes(a.av)){SV.avOwn.push(a.av);m+=' y un avatar nuevo'}save();sfx.done();vib([30,40,30]);toast(m);track('achievement',{id:i});renderMis();updChip()});
 $('misList').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||b.disabled)return;const m=misGet(),i=b.dataset.m;
   if(i==='b'){m.bonus=1;SV.honey+=30;toast('+30 miel: ¡misiones completas!')}else{m.cl[+i]=1;SV.honey+=MIS[+i].r;toast('+'+MIS[+i].r+' miel')}save();sfx.done();renderMis()});
 $('bAlb').onclick=()=>{unlockAudio();renderAlb();$('alb').classList.add('on')};$('bAlbX').onclick=()=>{$('alb').classList.remove('on');updChip()};
 $('bShare').onclick=share;
 const AV_PRICE=[0,0,100,100,100,250,250,500];
 if(!SV.avOwn)SV.avOwn=[1,2];if(!SV.av)SV.av=1;if(!SV.name)SV.name='Jugador';
-function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey;$('dailyDot').classList.toggle('on',SV.dailyDay!==todayStr());$('misDot').classList.toggle('on',misReady())}
+function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey;$('dailyDot').classList.toggle('on',SV.dailyDay!==todayStr());$('misDot').classList.toggle('on',misReady()||achReady())}
 function avGrid(el){el.innerHTML=AV_PRICE.map((p,i)=>{const n=i+1,own=SV.avOwn.includes(n);return '<button data-av="'+n+'" class="'+(SV.av===n?'sel':'')+(own?'':' no')+'"><img src="a/avatar_'+n+'.webp" alt="Avatar '+n+'">'+(own?(SV.av===n?'Puesto':'Usar'):'<i>🍯'+p+'</i>')+'</button>'}).join('')}
 function buyAv(n){if(SV.avOwn.includes(n)){SV.av=n}else{const p=AV_PRICE[n-1];if(SV.honey<p){toast('Te faltan '+(p-SV.honey)+' de miel');return}SV.honey-=p;SV.avOwn.push(n);SV.av=n;sfx.done();toast('¡Nuevo avatar!')}save();renderShop();renderProf();updChip()}
 function renderShop(){$('shopHoney').textContent=SV.honey;$('shopPw').innerHTML=['pista','nectar','humo'].map(p=>'<button data-pw="'+p+'"><img src="a/icono_'+p+'.webp" alt="">'+PW_NAME[p]+' (tienes '+(SV.pw[p]||0)+')<i>🍯'+PW_COST[p]+'</i></button>').join('');avGrid($('shopAv'))}
@@ -515,6 +525,12 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)curMusic&&c
 // ---------- online (Firebase) ----------
 function fbInit(){if(FB)return FB;if(!window.firebase||!window.FB_CONFIG)return null;try{firebase.initializeApp(window.FB_CONFIG);FB={auth:firebase.auth(),db:firebase.database()};if(/[?&]np=1/.test(location.search))FB.auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
   FB.auth.onAuthStateChanged(u=>{renderAcct();if(u&&!u.isAnonymous)cloudSync()});FB.auth.getRedirectResult().then(r=>{if(r&&r.user){toast('¡Entraste con Google!');cloudSync()}}).catch(()=>{})}catch(e){console.warn(e);FB=null}return FB}
+async function dailyRank(sc){const el=$('rank');el.classList.remove('on');try{const u=await ensureAuth(),ref=FB.db.ref('daily/'+todayStr());
+  await ref.child(u.uid).set({n:SV.name.slice(0,14),av:SV.av,s:sc,t:Date.now()});
+  const snap=await ref.once('value');const L=[];snap.forEach(c=>{const v=c.val();if(v&&typeof v.s==='number')L.push({...v,me:c.key===u.uid})});L.sort((a,b)=>b.s-a.s);
+  const pos=L.findIndex(x=>x.me)+1,top=L.slice(0,5);const esc=t=>String(t||'').replace(/[<>&"]/g,'');
+  el.innerHTML='<h5>Clasificación de hoy · vas en el lugar '+pos+' de '+L.length+'</h5>'+top.map((x,i)=>'<div class="'+(x.me?'me':'')+'">'+(i+1)+'. <img src="a/avatar_'+(+x.av||1)+'.webp" alt="">'+esc(x.n)+'<b>'+x.s+'</b></div>').join('');el.classList.add('on')}catch(e){}}
+function track(n,p){try{if(!fbInit())return;if(!FB.an&&firebase.analytics)FB.an=firebase.analytics();FB.an&&FB.an.logEvent(n,p||{})}catch(e){}}
 function gUser(){return FB&&FB.auth.currentUser}
 function renderAcct(){const e=$('acct');if(!e)return;const u=gUser();
   if(u&&!u.isAnonymous)e.innerHTML='<span>Conectado con Google'+(u.email?' ('+u.email.replace(/(.{2}).*@/,'$1…@')+')':'')+'. Tu avance se guarda en la nube.</span><a id="bLogout">Cerrar sesión</a>';
