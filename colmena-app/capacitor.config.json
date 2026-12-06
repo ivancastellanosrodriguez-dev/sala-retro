@@ -1,0 +1,7 @@
+{
+  "appId": "com.jevasolutions.colmena",
+  "appName": "Colmena",
+  "webDir": "www",
+  "backgroundColor": "#FFD257",
+  "android": { "allowMixedContent": false }
+}
