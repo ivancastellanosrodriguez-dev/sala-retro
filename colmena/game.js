@@ -48,15 +48,16 @@ function exposedB(g,r,c){const n=nbrs(r,c);for(let i=4;i<6;i++){const[y,x]=n[i];
 function exposedAny(g,r,c){for(const[y,x]of nbrs(r,c))if(!inb(y,x)||!g[y][x])return true;return false}
 function reach(g,r,c,any){return any?exposedAny(g,r,c):exposedB(g,r,c)}
 const ICE='~',LOCK='#',KEY='^',bk=v=>v&&v.replace(/[~#^]/,'');
+const RB='arcoiris',mk=(v,k)=>!!v&&(k===RB?!v.endsWith(LOCK):(v===k||v===k+ICE||v===k+KEY)),gone=(g,k)=>!g.some(r=>r.some(v=>v&&(k===RB||bk(v)===k))),crack=v=>v.endsWith(ICE)?v.slice(0,-1):'';
 function unlockAll(g){for(const row of g)for(let c=0;c<row.length;c++)if(row[c]&&row[c].endsWith(LOCK))row[c]=row[c].slice(0,-1)}
-function hasReach(g,k,any){const kf=k+ICE,kk=k+KEY;for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const v=g[r][c];if((v===k||v===kf||v===kk)&&reach(g,r,c,any))return true}return false}
+function hasReach(g,k,any){for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const v=g[r][c];if(mk(v,k)&&reach(g,r,c,any))return true}return false}
 function cellXY(r,c){return[BX+cw*(c+.5+(r%2?.5:0)),BY+ch/2+r*rs]}
 // instant collection used by solver / AI / hints
-function collectInstant(g,k,n,any){let got=0,go=true;const kf=k+ICE,kk=k+KEY;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++){const v=g[r][c];if((v===k||v===kf||v===kk)&&reach(g,r,c,any)){g[r][c]=v===kf?k:'';if(v===kk)unlockAll(g);n--;got++;go=true}}}return got}
+function collectInstant(g,k,n,any){let got=0,go=true;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++){const v=g[r][c];if(mk(v,k)&&reach(g,r,c,any)){g[r][c]=crack(v);if(v.endsWith(KEY))unlockAll(g);n--;got++;go=true}}}return got}
 function cloneG(g){return g.map(r=>r.slice())}
 // simulate a whole state for greedy decisions: st={g,lanes,slots,N}
-function settle(st){let moved=true;while(moved){moved=false;for(let i=0;i<st.slots.length;i++){const s=st.slots[i];if(s&&hasReach(st.g,s.k)){const got=collectInstant(st.g,s.k,s.n);s.n-=got;if(s.n<=0)st.slots[i]=null;moved=true}}}}
-function applyMove(st,l){const b=st.lanes[l].shift();const n=b.n-collectInstant(st.g,b.k,b.n);if(n>0){const i=st.slots.indexOf(null);if(i<0)return false;st.slots[i]={k:b.k,n}}settle(st);return true}
+function settle(st){let moved=true;while(moved){moved=false;for(let i=0;i<st.slots.length;i++){const s=st.slots[i];if(s&&gone(st.g,s.k)){st.slots[i]=null}else if(s&&hasReach(st.g,s.k)){const got=collectInstant(st.g,s.k,s.n);s.n-=got;if(s.n<=0||gone(st.g,s.k))st.slots[i]=null;moved=true}}}}
+function applyMove(st,l){const b=st.lanes[l].shift();const n=b.n-collectInstant(st.g,b.k,b.n);if(n>0&&!gone(st.g,b.k)){const i=st.slots.indexOf(null);if(i<0)return false;st.slots[i]={k:b.k,n}}settle(st);return true}
 function pickGreedy(st){let best=-1,bs=-1e9;
   for(let l=0;l<st.lanes.length;l++){const L=st.lanes[l];if(!L.length)continue;const b=L[0];const g=cloneG(st.g);const got=collectInstant(g,b.k,b.n);
     let s=got===b.n?1000+got:got>0?got*2:-50;const free=st.slots.filter(x=>!x).length;if(got<b.n&&free<=1)s-=500;
@@ -117,6 +118,7 @@ function makeLevel(w,l,vs,mixScale=1){
     for(const k in cnt){let left=cnt[k],i=Math.floor(R()*4),j=0;const base=lay[k]/cnt[k];while(left>0){let s=Math.min(left,sizes[(i++)%sizes.length]);if(left-s<2)s=left;list.push({k,n:s,o:base+j*.5+R()*noise});j++;left-=s}}
     list.sort((a,b)=>a.o-b.o);
     const lanes=[[],[],[]];list.forEach((b,i)=>lanes[(i+(R()<(.3+d*.5)*E?Math.floor(R()*3):0))%3].push({k:b.k,n:b.n}));
+    if(w>=12&&w<=15){const nr=1+(l>=3?1:0);for(let q=0;q<nr;q++){const L=lanes[Math.floor(R()*3)];L.splice(Math.floor(L.length*(.35+R()*.35)),0,{k:RB,n:3})}}
     const rate=skillRate(grid,lanes,N,OPT.tries,R);
     if(rate>target+.05&&best)continue;
     if(!solveGreedy(grid,lanes,N).ok&&!solveDFS(grid,lanes,N,OPT.dfs))continue;
@@ -140,10 +142,12 @@ const laneXY=(l,j)=>[95+l*140,LY+j*60];
 
 // ---------- game state ----------
 let G=null,state='home',parts=[],floats=[],ai=null;
+function mkMyst(g,w,l,vs){const S=new Set();if(w<16)return S;const R=rng(4242+w*61+l*19+(vs?7:0)),fr=.3+.06*(w-16);for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(g[r][c]&&!exposedB(g,r,c)&&R()<fr)S.add(r*COLS+c);return S}
+function mystCell(x,y){const R=cw*.56;ctx.save();ctx.beginPath();for(let i=0;i<6;i++){const an=Math.PI/6+i*Math.PI/3;ctx.lineTo(x+R*Math.cos(an),y+R*Math.sin(an))}ctx.closePath();ctx.fillStyle='#8f7fa8';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.2;ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold '+Math.round(cw*.7)+'px Fredoka,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('?',x,y+1);ctx.restore()}
 function startLevel(w,l,vs=false,ex={}){
   const lv=makeLevel(w,l,vs);
   G={w,l,vs,grid:lv.grid,lanes:lv.lanes,N:lv.N,slots:Array(lv.N).fill(null),total:lv.total,collected:0,score:0,moves:0,t0:performance.now(),tEnd:0,
-     active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false,preview:-1,prevSet:null,daily:!!ex.daily,ch:ex.ch||0};
+     myst:mkMyst(lv.grid,w,l,vs),active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false,preview:-1,prevSet:null,daily:!!ex.daily,ch:ex.ch||0};
   const world=WORLDS[w];img('fondo_'+world.id+'.jpg');img('mundo_'+world.id+'.webp');
   parts=[];floats=[];
   showScreen('game');music(vs?'musica_versus':(w%2?'musica_juego_2':'musica_juego_1'),.28);
@@ -158,6 +162,8 @@ function startLevel(w,l,vs=false,ex={}){
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
   else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar. Mantén pulsada una abeja para ver qué celdas recogería.','reina_mielita');
   else if(w===4&&l===0&&!vs)showTip('¡Candados! Las celdas con candado no se pueden recoger hasta que una abeja agarre la celda de la llave dorada.','reina_mielita');
+  else if(w===12&&l===0&&!vs)showTip('¡Abeja arcoíris! Recoge 3 celdas de cualquier color que estén libres. Úsala para destapar el color que te estorba.','reina_mielita');
+  else if(w===16&&l===0&&!vs)showTip('¡Celdas misteriosas! Las celdas con signo de pregunta no muestran su color hasta que quedan libres. Planea con cuidado.','reina_mielita');
   else if(w===8&&l===0&&!vs)showTip('¡Celdas congeladas! La primera abeja de ese color que llega rompe el hielo y gasta 1 de su número. Después ya se puede recoger.','reina_mielita');
   else if(SV.pwNew&&!vs){const p=SV.pwNew;SV.pwNew=null;save();showTip('¡Poder nuevo! '+PW_NAME[p]+': '+PW_DESC[p]+'. Lo encuentras a la derecha.','reina_mielita_feliz')}
   else showTip(null);
@@ -166,7 +172,7 @@ function showTip(t,who){const e=$('tip');if(t){$('tipT').textContent=t;$('tipI')
 let toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),1600)}
 
 function launch(b,from){sfx.buzz();G.busy=true;G.active={...b,x:from[0],y:from[1],t:null,combo:0,face:1,any:G.nectar};if(G.nectar){G.nectar=false;updPowers()}}
-function planSeq(g0,k,n,any){const g=cloneG(g0),S=[];let go=true;const kf=k+ICE,kk=k+KEY;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++){const v=g[r][c];if((v===k||v===kf||v===kk)&&reach(g,r,c,any)){g[r][c]=v===kf?k:'';if(v===kk)unlockAll(g);n--;S.push([r,c]);go=true}}}return S}
+function planSeq(g0,k,n,any){const g=cloneG(g0),S=[];let go=true;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++){const v=g[r][c];if(mk(v,k)&&reach(g,r,c,any)){g[r][c]=crack(v);if(v.endsWith(KEY))unlockAll(g);n--;S.push([r,c]);go=true}}}return S}
 function nextTarget(a){if(!a.seq)a.seq=planSeq(G.grid,a.k,a.n,a.any);const q=a.seq.shift();if(q){const[x,y]=cellXY(q[0],q[1]);return[q[0],q[1],x,y]}return null}
 function nextTargetOld(a){let best=null,bd=1e9;
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if((G.grid[r][c]===a.k||G.grid[r][c]===a.k+ICE)&&reach(G.grid,r,c,a.any)){const[x,y]=cellXY(r,c),d=(x-a.x)**2+(y-a.y)**2;if(d<bd){bd=d;best=[r,c,x,y]}}
@@ -174,6 +180,7 @@ function nextTargetOld(a){let best=null,bd=1e9;
 function finishActive(){
   const a=G.active;G.active=null;
   if(a.combo>G.bestCombo)G.bestCombo=a.combo;
+  if(a.n>0&&gone(G.grid,a.k)){floats.push({x:a.x,y:a.y-20,t:'¡Ya no hay de su color!',life:1.1});a.n=0}
   if(a.n<=0){sfx.done();const bonus=50;G.score+=bonus;floats.push({x:a.x,y:a.y-20,t:'+'+bonus,life:1});if(a.combo>=10&&!G.vs)say(a.combo>=15?'mielita_increible':'mielita_muy_bien',.9);afterMove();return}
   const i=G.slots.indexOf(null);if(i<0){lose('slots');return}
   G.slots[i]={k:a.k,n:a.n,pop:1};sfx.slot();G.maxSlots=Math.max(G.maxSlots,G.slots.filter(Boolean).length);
@@ -183,6 +190,7 @@ function finishActive(){
 function afterMove(){
   G.busy=false;
   if(G.grid.every(r=>r.every(k=>!k))){G.done=true;setTimeout(win,450);return}
+  for(let i=0;i<G.N;i++){const s=G.slots[i];if(s&&gone(G.grid,s.k)){G.slots[i]=null;const[x,y]=slotXY(i,G.N);floats.push({x,y:y-30,t:'¡Libre!',life:1})}}
   for(let i=0;i<G.N;i++){const s=G.slots[i];if(s&&hasReach(G.grid,s.k)){G.slots[i]=null;launch(s,slotXY(i,G.N));return}}
   if(!G.lanes.some(L=>L.length)&&!G.slots.some(s=>s&&hasReach(G.grid,s.k)))lose('stuck');
 }
@@ -326,10 +334,10 @@ function update(dt,now){
     if(Math.abs(dx)>1)a.face=dx<0?-1:1;
     if(d<=sp){a.x=tx;a.y=ty;
       if(a.t==='end')finishActive();
-      else if(G.grid[a.t[0]][a.t[1]]===a.k+ICE){const[r,c,x,y]=a.t;G.grid[r][c]=a.k;a.n--;sfx.slot();floats.push({x,y:y-14,t:'¡Crack!',life:.8});for(let i=0;i<9;i++){const an=Math.random()*6.28,v=50+Math.random()*110;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-30,life:.6,k:'hielo'})}a.t=null}
-      else{const[r,c,x,y]=a.t;if(G.grid[r][c]===a.k+KEY){unlockAll(G.grid);sfx.power();floats.push({x,y:y-18,t:'¡Candados abiertos!',life:1.4})}G.grid[r][c]='';a.n--;a.combo++;G.collected++;const pts=10+2*(a.combo-1);G.score+=pts;sfx.pop(a.combo);
-        G.cells.push({x,y,k:a.k,life:1});if(a.combo>=5&&a.combo%5===0)floats.push({x,y:y-16,t:'¡Combo x'+a.combo+'!',life:1.2});
-        for(let i=0;i<7;i++){const an=Math.random()*6.28,v=60+Math.random()*120;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-40,life:.6,k:a.k})}
+      else if(G.grid[a.t[0]][a.t[1]].endsWith(ICE)){const[r,c,x,y]=a.t;G.grid[r][c]=crack(G.grid[r][c]);a.n--;sfx.slot();floats.push({x,y:y-14,t:'¡Crack!',life:.8});for(let i=0;i<9;i++){const an=Math.random()*6.28,v=50+Math.random()*110;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-30,life:.6,k:'hielo'})}a.t=null}
+      else{const[r,c,x,y]=a.t;const ck=bk(G.grid[r][c]);if(G.grid[r][c].endsWith(KEY)){unlockAll(G.grid);sfx.power();floats.push({x,y:y-18,t:'¡Candados abiertos!',life:1.4})}G.grid[r][c]='';a.n--;a.combo++;G.collected++;const pts=10+2*(a.combo-1);G.score+=pts;sfx.pop(a.combo);
+        G.cells.push({x,y,k:ck,life:1});if(a.combo>=5&&a.combo%5===0)floats.push({x,y:y-16,t:'¡Combo x'+a.combo+'!',life:1.2});
+        for(let i=0;i<7;i++){const an=Math.random()*6.28,v=60+Math.random()*120;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-40,life:.6,k:ck})}
         a.t=null}
     }else{a.x+=dx/d*sp;a.y+=dy/d*sp}
   }
@@ -347,7 +355,7 @@ function keyCell(x,y,now){const s=cw*.5,p=1+.08*Math.sin(now/180);ctx.save();ctx
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function txt(t,x,y,size,fill='#fff',align='left',stroke='#6b3d1f'){ctx.font='700 '+size+'px Fredoka,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';ctx.lineWidth=Math.max(3,size/5);ctx.strokeStyle=stroke;ctx.lineJoin='round';ctx.strokeText(t,x,y);ctx.fillStyle=fill;ctx.fillText(t,x,y)}
 function badge(x,y,n,s=1){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#fff';ctx.strokeStyle='#6b3d1f';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#6b3d1f';ctx.font='700 17px Fredoka,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,0,1);ctx.restore()}
-function bee(k,x,y,size,face=1,bob=0,glow=false){const im=IMG['abeja_'+k+'.webp'];ctx.save();ctx.translate(x,y+Math.sin(bob)*3);ctx.scale(face,1);if(glow){ctx.shadowColor='#fff27a';ctx.shadowBlur=22}if(im&&im.complete)ctx.drawImage(im,-size/2,-size/2,size,size);ctx.restore()}
+function bee(k,x,y,size,face=1,bob=0,glow=false){const rb=k===RB,im=IMG['abeja_'+(rb?'amarilla':k)+'.webp'];ctx.save();if(rb){ctx.filter='hue-rotate('+Math.round(performance.now()/6%360)+'deg) saturate(1.6)';glow=true}ctx.translate(x,y+Math.sin(bob)*3);ctx.scale(face,1);if(glow){ctx.shadowColor='#fff27a';ctx.shadowBlur=22}if(im&&im.complete)ctx.drawImage(im,-size/2,-size/2,size,size);ctx.restore()}
 function hex(im,x,y,w,a=1){const s=w/84*96;ctx.globalAlpha=a;if(im&&im.complete)ctx.drawImage(im,x-s/2,y-s/2,s,s);ctx.globalAlpha=1}
 function fmtT(ms){const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function draw(now){
@@ -359,9 +367,10 @@ function draw(now){
   ctx.fillStyle='rgba(255,247,230,.8)';rr(BX-14,BY-12,BW+28,BH+24,26);ctx.fill();ctx.strokeStyle='#ffc928';ctx.lineWidth=6;ctx.stroke();
   const any=(G.active&&G.active.any)||G.nectar;
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const v=G.grid[r][c];if(!v)continue;const k=bk(v);const[x,y]=cellXY(r,c);const ok=reach(G.grid,r,c,any);
+    if(G.myst&&G.myst.has(r*COLS+c)){if(exposedB(G.grid,r,c)){G.myst.delete(r*COLS+c);for(let i=0;i<6;i++){const an=Math.random()*6.28,v=40+Math.random()*80;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-30,life:.5,k})}}else{mystCell(x,y);continue}}
     hex(IMG['celda_'+k+'.webp'],x,y,cw+1,ok?1:.62);if(v.endsWith(ICE))iceCell(x,y);else if(v.endsWith(LOCK))lockCell(x,y);else if(v.endsWith(KEY))keyCell(x,y,now);if(ok&&state==='play'&&!v.endsWith(LOCK)){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,cw*.17,0,7);ctx.stroke()}}
   if(G.prevSet){const P=G.prevSet,pulse=.6+.4*Math.sin(now/120);ctx.fillStyle='rgba(60,30,10,.35)';rr(BX-14,BY-12,BW+28,BH+24,26);ctx.fill();
-    for(const[r,c]of P.S){const[x,y]=cellXY(r,c);hex(IMG['celda_'+G.lanes[G.preview][0].k+'.webp'],x,y,(cw+1)*(1+.12*pulse),1);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,cw*.3,0,7);ctx.stroke()}
+    for(const[r,c]of P.S){const[x,y]=cellXY(r,c);hex(IMG['celda_'+(bk(G.grid[r][c])||G.lanes[G.preview][0].k)+'.webp'],x,y,(cw+1)*(1+.12*pulse),1);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,cw*.3,0,7);ctx.stroke()}
     txt(P.got?'Recogería '+P.got+' de '+P.n+(P.got<P.n?' · '+(P.n-P.got)+' a esperar':''):'No alcanza ninguna: se iría a esperar',W/2,BY+BH+18,19,'#fff')}
   for(const c of G.cells){const s=c.life;hex(IMG['celda_'+c.k+'.webp'],c.x,c.y,(cw+1)*(.4+.6*s)*(1+.25*(1-s)),s)}
   for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/.6);ctx.fillStyle=p.k==='hielo'?'#dff6ff':COL[p.k];ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fill()}ctx.globalAlpha=1;
