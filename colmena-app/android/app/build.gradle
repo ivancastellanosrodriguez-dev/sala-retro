@@ -14,7 +14,7 @@ android {
         applicationId "com.jevasolutions.colmena"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode((System.getenv("VERSION_CODE") ?: "1") as int)
-        versionName "0.23"
+        versionName "0.24"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
