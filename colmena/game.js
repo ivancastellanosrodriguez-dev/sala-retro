@@ -37,7 +37,7 @@ function setMuted(m){SV.muted=m;save();for(const b of [$('mMute')])b.textContent
 // ---------- board logic (pure) ----------
 const nbrs=(r,c)=>{const o=r%2;return[[r-1,c-1+o],[r-1,c+o],[r,c-1],[r,c+1],[r+1,c-1+o],[r+1,c+o]]};
 const inb=(r,c)=>r>=0&&c>=0&&r<ROWS&&c<COLS;
-function exposedB(g,r,c){const n=nbrs(r,c);for(let i=4;i<6;i++){const[y,x]=n[i];if(y>=ROWS||x<0||x>=COLS||!g[y][x])return true}return false}
+function exposedB(g,r,c){const n=nbrs(r,c);for(let i=4;i<6;i++){const[y,x]=n[i];if(!(y>=ROWS||x<0||x>=COLS||!g[y][x]))return false}return true}
 function exposedAny(g,r,c){for(const[y,x]of nbrs(r,c))if(!inb(y,x)||!g[y][x])return true;return false}
 function reach(g,r,c,any){return any?exposedAny(g,r,c):exposedB(g,r,c)}
 function hasReach(g,k,any){for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(g[r][c]===k&&reach(g,r,c,any))return true;return false}
@@ -59,6 +59,14 @@ function solveGreedy(grid,lanes,N){const st={g:cloneG(grid),lanes:lanes.map(L=>L
   for(let it=0;it<400;it++){if(st.g.every(r=>r.every(k=>!k)))return{ok:true,used};const l=pickGreedy(st);if(l<0)return{ok:false};if(!applyMove(st,l))return{ok:false};used=Math.max(used,st.slots.filter(Boolean).length)}return{ok:false}}
 
 // ---------- level generation ----------
+function solveDFS(grid,lanes,N,budget=2500){let nodes=0;
+  const rec=st=>{if(++nodes>budget)return null;if(st.g.every(r=>r.every(k=>!k)))return true;
+    const opts=[];for(let l=0;l<3;l++)if(st.lanes[l].length){const b=st.lanes[l][0];opts.push([l,hasReach(st.g,b.k)?1:0])}
+    if(!opts.length)return false;opts.sort((a,b)=>b[1]-a[1]);
+    for(const[l]of opts){const c={g:cloneG(st.g),lanes:st.lanes.map(L=>L.slice()),slots:st.slots.map(x=>x&&{...x})};
+      if(!applyMove(c,l))continue;const r=rec(c);if(r)return true;if(r===null)return null}
+    return false};
+  return rec({g:cloneG(grid),lanes:lanes.map(L=>L.map(b=>({...b}))),slots:Array(N).fill(null)})===true}
 function randomRate(grid,lanes,N,tries,R){let won=0;for(let t=0;t<tries;t++){const st={g:cloneG(grid),lanes:lanes.map(L=>L.map(b=>({...b}))),slots:Array(N).fill(null)};let ok=0;
   for(let i=0;i<300;i++){if(st.g.every(r=>r.every(k=>!k))){ok=1;break}const c=[0,1,2].filter(l=>st.lanes[l].length);if(!c.length)break;if(!applyMove(st,c[Math.floor(R()*c.length)]))break}won+=ok}return won/tries}
 function rng(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=>(s=s*16807%2147483647)/2147483647}
@@ -67,23 +75,25 @@ function layers(g){const L=g.map(r=>r.map(()=>0)),h=cloneG(g);let round=0,left=g
 function makeLevel(w,l,vs){
   const world=WORLDS[w],src=world.boards[l%3];let grid=src.map(r=>r.slice());
   if(l>=3){grid=grid.map((row,r)=>{const m=row.slice().reverse();return r%2?m.slice(1).concat(['']):m})}
-  const d=Math.min(1,(w*LV_PER+l)/(20*LV_PER-1));// 0..1 global difficulty
-  const N=d<.2?5:d<.55?4:3;
-  const big=Math.round(12-6*d),sizes=[big,Math.max(4,big-3),big+2,Math.max(4,big-5)];
+  const idx=w*LV_PER+l,d=Math.min(1,idx/60);// ramps up fast: from world 2 it gets real, full difficulty around world 10
+  const N=idx<5?5:idx<20?4:3;
+  const big=Math.max(4,Math.round(10-6*d)),sizes=[big,Math.max(3,big-2),big+1,3];
   const Lr=layers(grid),cnt={},lay={};
   for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=grid[r][c];if(k){cnt[k]=(cnt[k]||0)+1;lay[k]=(lay[k]||0)+Lr[r][c]}}
-  // target: chance that random tapping wins. World 1 ~ always, last worlds ~ rarely
-  const target=Math.max(.04,1-1.15*Math.pow(d,.75));
+  // target: chance that random tapping wins
+  const target=idx<2?.97:Math.max(.03,.95-1.3*Math.pow(d,.6));
   const R0=rng(1000+w*97+l*13+(vs?555:0));let best=null,bErr=1e9;
-  for(let attempt=0;attempt<44;attempt++){
-    const R=rng(Math.floor(R0()*1e9)+attempt);const noise=.5+attempt*.5*(1+d);const list=[];
-    for(const k in cnt){let left=cnt[k],i=Math.floor(R()*4),j=0;const base=lay[k]/cnt[k];while(left>0){let s=Math.min(left,sizes[(i++)%sizes.length]);if(left-s<3)s=left;list.push({k,n:s,o:base+j*.8+R()*noise});j++;left-=s}}
+  for(let attempt=0;attempt<40;attempt++){
+    const R=rng(Math.floor(R0()*1e9)+attempt);const noise=(attempt%20)*.5*(1+d);const list=[];
+    for(const k in cnt){let left=cnt[k],i=Math.floor(R()*4),j=0;const base=lay[k]/cnt[k];while(left>0){let s=Math.min(left,sizes[(i++)%sizes.length]);if(left-s<2)s=left;list.push({k,n:s,o:base+j*.5+R()*noise});j++;left-=s}}
     list.sort((a,b)=>a.o-b.o);
-    const lanes=[[],[],[]];list.forEach((b,i)=>lanes[(i+(R()<.35+d*.4?Math.floor(R()*3):0))%3].push({k:b.k,n:b.n}));
-    if(!solveGreedy(grid,lanes,N).ok)continue;
-    const rate=randomRate(grid,lanes,N,24,R),err=Math.abs(rate-target);
+    const lanes=[[],[],[]];list.forEach((b,i)=>lanes[(i+(R()<.3+d*.5?Math.floor(R()*3):0))%3].push({k:b.k,n:b.n}));
+    const rate=randomRate(grid,lanes,N,20,R);
+    if(rate>target+.05&&best)continue;
+    if(!solveGreedy(grid,lanes,N).ok&&!solveDFS(grid,lanes,N))continue;
+    const err=Math.abs(rate-target);
     if(err<bErr){bErr=err;best=lanes}
-    if(err<.08)break;
+    if(err<.07)break;
   }
   if(best)return{grid,lanes:best,N,colors:Object.keys(cnt),total:Object.values(cnt).reduce((a,b)=>a+b,0),d};
   // fallback: pure layer order
@@ -111,8 +121,9 @@ function startLevel(w,l,vs=false){
   if(vs){const st={g:cloneG(lv.grid),lanes:lv.lanes.map(L=>L.map(b=>({...b}))),slots:Array(lv.N).fill(null)};
     ai={st,collected:0,next:performance.now()+2600,period:Math.max(1500,3300-lv.d*1400),stuck:false,done:false};say('zumbot_reto')}
   else ai=null;
-  if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que tengan el paso libre por abajo (las que brillan).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
+  if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
+  else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar.','reina_mielita');
   else showTip(null);
 }
 function showTip(t,who){const e=$('tip');if(t){$('tipT').textContent=t;$('tipI').src='a/'+(who||'reina_mielita')+'.webp';e.classList.add('on')}else e.classList.remove('on')}
