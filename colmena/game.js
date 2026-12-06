@@ -306,7 +306,7 @@ function draw(now){
     const zi=IMG['zumbot.webp'];ctx.fillStyle='rgba(255,247,230,.92)';rr(294,10,176,58,14);ctx.fill();ctx.strokeStyle='#e0a321';ctx.lineWidth=2;ctx.stroke();
     ctx.fillStyle='rgba(107,61,31,.45)';rr(330,18,130,14,7);ctx.fill();ctx.fillStyle='#ffc928';rr(330,18,130*G.collected/G.total,14,7);ctx.fill();
     ctx.fillStyle='rgba(107,61,31,.45)';rr(330,46,130,14,7);ctx.fill();ctx.fillStyle=ai.stuck?'#aaa':'#5bc0f0';rr(330,46,130*ai.collected/G.total,14,7);ctx.fill();
-    txt('Tú',324,25,13,'#6b3d1f','right','#fff');if(zi.complete)ctx.drawImage(zi,300,40,26,26);
+    {const pa=img('avatar_'+(SV.av||1)+'.webp');if(pa.complete)ctx.drawImage(pa,300,12,26,26);else txt('Tú',324,25,13,'#6b3d1f','right','#fff')}if(zi.complete)ctx.drawImage(zi,300,40,26,26);
     // Zumbot's own panal, live
     const zx=426,zy=588,zw=110,zh=146;ctx.fillStyle='rgba(255,247,230,.95)';rr(zx,zy,zw,zh,16);ctx.fill();ctx.strokeStyle='#5bc0f0';ctx.lineWidth=3;ctx.stroke();
     const ahead=ai.collected>G.collected+5,behind=ai.stuck||ai.collected+5<G.collected;
@@ -340,9 +340,9 @@ function draw(now){
 function showScreen(s){
   state=s==='game'?'play':s;
   $('home').classList.toggle('on',s==='home');$('map').classList.toggle('on',s==='map');$('hud').classList.toggle('on',s==='game');
-  for(const o of ['win','lose','shop','vsIntro'])$(o).classList.remove('on');
+  for(const o of ['win','lose','shop','vsIntro','prof'])$(o).classList.remove('on');
   if(s!=='game'){showTip(null);G=null;ai=null}
-  if(s==='map')renderMap();
+  if(s==='map')renderMap();if(s==='home')updChip();
   if(s==='home'||s==='map')music('musica_menu',.3);
 }
 function renderMap(){
@@ -362,7 +362,19 @@ function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth(
   const R=[15,20,25,30,35,40,50][SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();
   setTimeout(()=>toast('Regalo del día '+SV.streak+'/7: +'+R+' miel'+(SV.streak===7?' y un poder de cada uno':'')),400)}
 $('bPlay').onclick=()=>{unlockAudio();dailyReward();if(!greeted){greeted=true;say('mielita_bienvenida')}showScreen('map')};
-$('bShop').onclick=()=>{unlockAudio();$('shop').classList.add('on')};$('bShopX').onclick=()=>$('shop').classList.remove('on');
+const AV_PRICE=[0,0,100,100,100,250,250,500];
+if(!SV.avOwn)SV.avOwn=[1,2];if(!SV.av)SV.av=1;if(!SV.name)SV.name='Jugador';
+function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey}
+function avGrid(el){el.innerHTML=AV_PRICE.map((p,i)=>{const n=i+1,own=SV.avOwn.includes(n);return '<button data-av="'+n+'" class="'+(SV.av===n?'sel':'')+(own?'':' no')+'"><img src="a/avatar_'+n+'.webp" alt="Avatar '+n+'">'+(own?(SV.av===n?'Puesto':'Usar'):'<i>🍯'+p+'</i>')+'</button>'}).join('')}
+function buyAv(n){if(SV.avOwn.includes(n)){SV.av=n}else{const p=AV_PRICE[n-1];if(SV.honey<p){toast('Te faltan '+(p-SV.honey)+' de miel');return}SV.honey-=p;SV.avOwn.push(n);SV.av=n;sfx.done();toast('¡Nuevo avatar!')}save();renderShop();renderProf();updChip()}
+function renderShop(){$('shopHoney').textContent=SV.honey;$('shopPw').innerHTML=['pista','nectar','humo'].map(p=>'<button data-pw="'+p+'"><img src="a/icono_'+p+'.webp" alt="">'+PW_NAME[p]+' (tienes '+(SV.pw[p]||0)+')<i>🍯'+PW_COST[p]+'</i></button>').join('');avGrid($('shopAv'))}
+function renderProf(){$('profPic').src='a/avatar_'+SV.av+'.webp';$('profName').value=SV.name;avGrid($('profAv'))}
+$('shopPw').addEventListener('click',e=>{const b=e.target.closest('[data-pw]');if(!b)return;const p=b.dataset.pw;if(SV.honey<PW_COST[p]){toast('Te faltan '+(PW_COST[p]-SV.honey)+' de miel');return}SV.honey-=PW_COST[p];SV.pw[p]=(SV.pw[p]||0)+1;save();sfx.power();renderShop();updChip()});
+for(const id of ['shopAv','profAv'])$(id).addEventListener('click',e=>{const b=e.target.closest('[data-av]');if(b)buyAv(+b.dataset.av)});
+$('bShop').onclick=()=>{unlockAudio();renderShop();$('shop').classList.add('on')};$('bShopX').onclick=()=>{$('shop').classList.remove('on');updChip();if(state==='map')renderMap()};
+$('chip').onclick=()=>{unlockAudio();renderProf();$('prof').classList.add('on')};
+$('bProfX').onclick=()=>{SV.name=($('profName').value.trim()||'Jugador').slice(0,14);save();updChip();$('prof').classList.remove('on')};
+updChip();
 function maxWorld(){let m=0;for(let w=0;w<WORLDS.length;w++)if(unlocked(w,0))m=w;return m}
 let vsPick=null;
 $('bVs').onclick=()=>{unlockAudio();const m=maxWorld();const w=Math.floor(Math.random()*(m+1));vsPick=[w,Math.floor(Math.random()*3)];
