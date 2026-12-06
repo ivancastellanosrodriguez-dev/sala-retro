@@ -512,10 +512,21 @@ if(!SV.avOwn)SV.avOwn=[1,2];if(!SV.av)SV.av=1;if(!SV.name)SV.name='Jugador';
 function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey;$('dailyDot').classList.toggle('on',SV.dailyDay!==todayStr());$('misDot').classList.toggle('on',misReady()||achReady())}
 function avGrid(el){el.innerHTML=AV_PRICE.map((p,i)=>{const n=i+1,own=SV.avOwn.includes(n);return '<button data-av="'+n+'" class="'+(SV.av===n?'sel':'')+(own?'':' no')+'"><img src="a/avatar_'+n+'.webp" alt="Avatar '+n+'">'+(own?(SV.av===n?'Puesto':'Usar'):'<i>🍯'+p+'</i>')+'</button>'}).join('')}
 function buyAv(n){if(SV.avOwn.includes(n)){SV.av=n}else{const p=AV_PRICE[n-1];if(SV.honey<p){toast('Te faltan '+(p-SV.honey)+' de miel');return}SV.honey-=p;SV.avOwn.push(n);SV.av=n;sfx.done();toast('¡Nuevo avatar!')}save();renderShop();renderProf();updChip()}
-function renderShop(){$('shopHoney').textContent=SV.honey;$('shopPw').innerHTML=['pista','nectar','humo'].map(p=>'<button data-pw="'+p+'"><img src="a/icono_'+p+'.webp" alt="">'+PW_NAME[p]+' (tienes '+(SV.pw[p]||0)+')<i>🍯'+PW_COST[p]+'</i></button>').join('');avGrid($('shopAv'))}
+const PRO_ID='pro_sin_anuncios';let proPrice='';
+function natIAP(){return NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.NativePurchases}
+async function iapInit(){const P=natIAP();if(!P)return;try{const r=await P.getProducts({productIdentifiers:[PRO_ID],productType:'inapp'});const pr=r&&r.products&&r.products[0];if(pr){proPrice=pr.priceString||'';renderPro()}
+  const h=await P.getPurchases({productType:'inapp'}).catch(()=>null);const own=h&&(h.purchases||[]).some(t=>(t.productIdentifier===PRO_ID||t.productId===PRO_ID)&&t.purchaseState!=='PENDING'&&t.purchaseState!==2);if(own&&!SV.pro){SV.pro=true;save()}renderPro()}catch(e){console.warn('iap',e)}}
+function renderPro(){const b=$('proBox');if(!b)return;const show=!!natIAP();b.style.display=show?'':'none';$('bRestore').style.display=show&&!SV.pro?'':'none';
+  if(SV.pro){$('bPro').textContent='¡Ya eres PRO!';$('bPro').disabled=true;$('proTxt').textContent='Gracias por apoyar a Colmena 💛'}else{$('bPro').disabled=false;$('bPro').textContent=proPrice?'Comprar · '+proPrice:'Comprar'}}
+async function buyPro(){const P=natIAP();if(!P||SV.pro)return;try{const t=await P.purchaseProduct({productIdentifier:PRO_ID,productType:'inapp',quantity:1});if(t&&(t.purchaseState==='PENDING'||t.purchaseState===2)){toast('Tu pago está pendiente; se activará al confirmarse');return}
+    SV.pro=true;SV.honey+=300;save();updChip();track('pro_buy',{});try{AdM&&AdM.hideBanner&&AdM.hideBanner()}catch(e){}sfx.power();toast('¡Ya eres PRO! Sin anuncios + 300 de miel');renderShop()}
+  catch(e){const m=String((e&&(e.code||e.message))||e);if(/cancel/i.test(m))return;toast('No se pudo completar la compra')}}
+async function restorePro(){const P=natIAP();if(!P)return;try{await P.restorePurchases();}catch(e){}await iapInit();toast(SV.pro?'Compra restaurada: eres PRO':'No encontramos compras en esta cuenta');renderShop()}
+function renderShop(){renderPro();$('shopHoney').textContent=SV.honey;$('shopPw').innerHTML=['pista','nectar','humo'].map(p=>'<button data-pw="'+p+'"><img src="a/icono_'+p+'.webp" alt="">'+PW_NAME[p]+' (tienes '+(SV.pw[p]||0)+')<i>🍯'+PW_COST[p]+'</i></button>').join('');avGrid($('shopAv'))}
 function renderProf(){$('optVib').checked=!SV.noVib;$('optCb').checked=!!SV.cb;$('profPic').src='a/avatar_'+SV.av+'.webp';$('profName').value=SV.name;avGrid($('profAv'));renderAcct()}
 $('shopPw').addEventListener('click',e=>{const b=e.target.closest('[data-pw]');if(!b)return;const p=b.dataset.pw;if(SV.honey<PW_COST[p]){toast('Te faltan '+(PW_COST[p]-SV.honey)+' de miel');return}SV.honey-=PW_COST[p];SV.pw[p]=(SV.pw[p]||0)+1;save();sfx.power();renderShop();updChip()});
 for(const id of ['shopAv','profAv'])$(id).addEventListener('click',e=>{const b=e.target.closest('[data-av]');if(b)buyAv(+b.dataset.av)});
+$('bPro').onclick=buyPro;$('bRestore').onclick=restorePro;setTimeout(iapInit,2500);
 $('bShop').onclick=()=>{unlockAudio();renderShop();$('shop').classList.add('on')};$('bShopX').onclick=()=>{$('shop').classList.remove('on');updChip();if(state==='map')renderMap()};
 $('chip').onclick=()=>{unlockAudio();renderProf();$('prof').classList.add('on')};
 $('optVib').onchange=e=>{SV.noVib=!e.target.checked;document.body.classList.toggle('novib',!!SV.noVib);save();vib(30)};document.body.classList.toggle('novib',!!SV.noVib);$('optCb').onchange=e=>{SV.cb=e.target.checked;save()};
@@ -604,7 +615,7 @@ async function googleLogin(){if(!fbInit()){toast('Sin conexión');return}if(isNa
     if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return;
     if(/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/.test(navigator.userAgent))toast('Google no deja entrar desde este navegador. Abre el juego en Chrome o Safari.');else toast('No se pudo entrar ('+(c||'error')+')')}}
 function mergeSave(a,b){const o=Object.assign({},a);o.stars={...a.stars};for(const k in b.stars||{})o.stars[k]=Math.max(o.stars[k]||0,b.stars[k]);o.best={...a.best};for(const k in b.best||{})o.best[k]=Math.max(o.best[k]||0,b.best[k]);
-  o.honey=Math.max(a.honey||0,b.honey||0);o.vsWins=Math.max(a.vsWins||0,b.vsWins||0);o.pw={};for(const p of ['pista','nectar','humo'])o.pw[p]=Math.max((a.pw||{})[p]||0,(b.pw||{})[p]||0);
+  o.honey=Math.max(a.honey||0,b.honey||0);o.pro=!!(a.pro||b.pro);o.vsWins=Math.max(a.vsWins||0,b.vsWins||0);o.pw={};for(const p of ['pista','nectar','humo'])o.pw[p]=Math.max((a.pw||{})[p]||0,(b.pw||{})[p]||0);
   o.avOwn=[...new Set([...(a.avOwn||[]),...(b.avOwn||[])])];o.albPaid=[...new Set([...(a.albPaid||[]),...(b.albPaid||[])])];return o}
 async function cloudSync(){const u=gUser();if(!u||u.isAnonymous)return;try{const r=await FB.db.ref('users/'+u.uid+'/save').once('value');const v=r.val();if(v&&v.data){const remote=JSON.parse(v.data);SV=mergeSave(SV,remote);try{localStorage.setItem(SAVE_KEY,JSON.stringify(SV))}catch(e){}updChip()}
   await FB.db.ref('users/'+u.uid+'/save').set({data:JSON.stringify(SV),t:firebase.database.ServerValue.TIMESTAMP})}catch(e){console.warn('sync',e)}}
