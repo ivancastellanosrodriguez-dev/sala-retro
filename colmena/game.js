@@ -105,10 +105,10 @@ function makeLevel(w,l,vs,mixScale=1){
   const R0=rng(1000+w*97+l*13+(vs?555:0));let best=null,bErr=1e9;
   const tStart=Date.now();
   for(let attempt=0;attempt<(OPT.att||40);attempt++){if(best&&Date.now()-tStart>OPT.soft||Date.now()-tStart>OPT.hard)break;
-    const R=rng(Math.floor(R0()*1e9)+attempt);const noise=(attempt%20)*.5*(1+d);const list=[];
+    const R=rng(Math.floor(R0()*1e9)+attempt);const E=1-(OPT.ease||0);const noise=(attempt%20)*.5*(1+d)*E;const list=[];
     for(const k in cnt){let left=cnt[k],i=Math.floor(R()*4),j=0;const base=lay[k]/cnt[k];while(left>0){let s=Math.min(left,sizes[(i++)%sizes.length]);if(left-s<2)s=left;list.push({k,n:s,o:base+j*.5+R()*noise});j++;left-=s}}
     list.sort((a,b)=>a.o-b.o);
-    const lanes=[[],[],[]];list.forEach((b,i)=>lanes[(i+(R()<.3+d*.5?Math.floor(R()*3):0))%3].push({k:b.k,n:b.n}));
+    const lanes=[[],[],[]];list.forEach((b,i)=>lanes[(i+(R()<(.3+d*.5)*E?Math.floor(R()*3):0))%3].push({k:b.k,n:b.n}));
     const rate=skillRate(grid,lanes,N,OPT.tries,R);
     if(rate>target+.05&&best)continue;
     if(!solveGreedy(grid,lanes,N).ok&&!solveDFS(grid,lanes,N,OPT.dfs))continue;
@@ -132,10 +132,10 @@ const laneXY=(l,j)=>[95+l*140,LY+j*60];
 
 // ---------- game state ----------
 let G=null,state='home',parts=[],floats=[],ai=null;
-function startLevel(w,l,vs=false){
+function startLevel(w,l,vs=false,ex={}){
   const lv=makeLevel(w,l,vs);
   G={w,l,vs,grid:lv.grid,lanes:lv.lanes,N:lv.N,slots:Array(lv.N).fill(null),total:lv.total,collected:0,score:0,moves:0,t0:performance.now(),tEnd:0,
-     active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false};
+     active:null,busy:false,maxSlots:0,powersUsed:0,cells:[],nectar:false,hint:-1,hintT:0,warned:false,bestCombo:0,done:false,daily:!!ex.daily,ch:ex.ch||0};
   const world=WORLDS[w];img('fondo_'+world.id+'.jpg');img('mundo_'+world.id+'.webp');
   parts=[];floats=[];
   showScreen('game');music(vs?'musica_versus':(w%2?'musica_juego_2':'musica_juego_1'),.28);
@@ -144,7 +144,9 @@ function startLevel(w,l,vs=false){
     const plan=[];if(!solveGreedy(lv.grid,lv.lanes,lv.N).ok)solveDFS(lv.grid,lv.lanes,lv.N,20000,plan);
     ai={st,plan,flash:0,collected:0,next:performance.now()+2600,period:Math.max(1500,3300-lv.d*1400),stuck:false,done:false};say('zumbot_reto')}
   else ai=null;
-  if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
+  if(ex.daily)showTip('Reto del día: el mismo panal para todos hoy. ¡Gánalo para llevarte 25 de miel!','reina_mielita');
+  else if(ex.ch)showTip('Reto de tu amigo: haz más de '+ex.ch+' puntos en este panal.','reina_mielita');
+  else if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
   else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar.','reina_mielita');
   else if(SV.pwNew&&!vs){const p=SV.pwNew;SV.pwNew=null;save();showTip('¡Poder nuevo! '+PW_NAME[p]+': '+PW_DESC[p]+'. Lo encuentras a la derecha.','reina_mielita_feliz')}
@@ -178,6 +180,8 @@ function win(){
   if(G.vs){endVs(true);return}
   const s=calcStars(),k=key(G.w,G.l),secs=Math.round((G.tEnd-G.t0)/1000);
   const timeBonus=Math.max(0,300-secs*3),freeBonus=(G.N-G.maxSlots)*100;G.score+=timeBonus+freeBonus;
+  misAdd('wins',1);misAdd('stars',s);G.stars=s;
+  if(G.daily||G.ch){winSpecial(s,secs);return}
   const wasOpen={};for(const p in PW_UNLOCK)wasOpen[p]=pwOpen(p);
   const first=!SV.stars[k];const prevStars=SV.stars[k]||0;const prevBest=SV.best[k]||0;
   SV.stars[k]=Math.max(SV.stars[k]||0,s);SV.best[k]=Math.max(prevBest,G.score);
@@ -190,12 +194,53 @@ function win(){
   setTimeout(()=>say(worldDone?'mielita_mundo_nuevo':'mielita_victoria'),1000);
   $('stars').innerHTML='<b>★</b>'.repeat(s)+'★'.repeat(3-s);
   $('winT').textContent=worldDone?(G.w===19?'¡Completaste la Colmena Real!':'¡Mundo completado!'):'¡Lo lograste!';
-  $('winPic').src='a/victoria.webp';
+  showIl();
   $('winTbl').innerHTML=[['Puntos',G.score+(G.score>prevBest&&prevBest?' (¡récord!)':'')],['Movimientos',G.moves],['Tiempo',secs+' s'],['Mejor combo',G.bestCombo],['Miel ganada','+'+honey]].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
   $('winP').textContent=(s<3?(G.maxSlots>Math.floor(G.N/2)?'Estrella extra: usa máximo '+Math.floor(G.N/2)+' lugares de espera a la vez. ':'')+(G.powersUsed?'Estrella extra: gana sin poderes.':''):'¡Perfecto!')+gift;
   const nx=nextLevel(G.w,G.l);$('bNext').style.display=nx?'':'none';$('bNext').textContent=worldDone?'Siguiente mundo':'Siguiente';
+  $('bShare').style.display='';
   setTimeout(()=>$('win').classList.add('on'),650);
 }
+function ilSrc(w,l){return 'a/il/'+WORLDS[w].id+'_'+(l%3+1)+'.webp'}
+function showIl(){const e=$('reveal');e.classList.remove('il');void e.offsetWidth;e.classList.add('il');$('winPic').src=ilSrc(G.w,G.l);$('winPic').style.transform=G.l>=3?'scaleX(-1)':''}
+function winSpecial(s,secs){
+  let honey,title,msg='';
+  if(G.daily){const t=todayStr(),first=SV.dailyDay!==t;honey=first?25:2;
+    if(first){const y=dayStr(new Date(Date.now()-864e5));SV.dailyStreak=SV.dailyDay===y?(SV.dailyStreak||0)+1:1;SV.dailyDay=t}
+    SV.dailyBest=SV.dailyBestDay===t?Math.max(SV.dailyBest||0,G.score):G.score;SV.dailyBestDay=t;
+    title='¡Reto del día superado!';msg=first?'Racha de retos: '+SV.dailyStreak+' día'+(SV.dailyStreak>1?'s':'')+'. Mañana hay otro panal.':'Ya cobraste el premio de hoy. Tu mejor puntaje de hoy: '+SV.dailyBest+'.'}
+  else{const beat=G.score>G.ch;honey=beat?10:2;title=beat?'¡Le ganaste a tu amigo!':'Ganaste el panal, pero…';
+    msg=beat?'Hiciste '+G.score+' contra '+G.ch+'. Mándale la revancha.':'Te faltaron '+(G.ch-G.score+1)+' puntos para superar a tu amigo. ¡Inténtalo otra vez!'}
+  SV.honey+=honey;SV.seenTut=true;save();duck(.1);say('jingle_victoria',.9);setTimeout(()=>say('mielita_victoria'),1000);
+  $('stars').innerHTML='<b>★</b>'.repeat(s)+'★'.repeat(3-s);$('winT').textContent=title;showIl();
+  $('winTbl').innerHTML=[['Puntos',G.score],['Movimientos',G.moves],['Tiempo',secs+' s'],['Miel ganada','+'+honey]].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
+  $('winP').textContent=msg;$('bNext').style.display='none';$('bShare').style.display='';
+  setTimeout(()=>$('win').classList.add('on'),650);
+}
+function todayStr(){return dayStr(new Date())}
+function dayStr(t){return t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate()}
+function dailyPick(){const t=new Date();let h=t.getFullYear()*372+t.getMonth()*31+t.getDate();h=(h*2654435761)>>>0;const C=[];for(let w=1;w<WORLDS.length;w++)for(let l=0;l<LV_PER;l++){const g=window.GEN&&window.GEN[w]&&window.GEN[w][l];if(g&&g.sk>=.25&&g.sk<=.7)C.push([w,l])}return C.length?C[h%C.length]:[1+h%10,(h>>>8)%5]}
+// ---------- misiones ----------
+const MIS=[{t:'Gana 3 niveles',k:'wins',n:3,r:15},{t:'Consigue 6 estrellas',k:'stars',n:6,r:20},{t:'Gánale un duelo a Zumbot',k:'vs',n:1,r:20}];
+function misGet(){const t=todayStr();if(!SV.mis||SV.mis.day!==t)SV.mis={day:t,wins:0,stars:0,vs:0,cl:[0,0,0],bonus:0};return SV.mis}
+function misAdd(k,n){const m=misGet();const before=MIS.map(x=>m[x.k]>=x.n);m[k]+=n;MIS.forEach((x,i)=>{if(!before[i]&&m[x.k]>=x.n)setTimeout(()=>toast('¡Misión cumplida: '+x.t+'! Cobra tu premio en Misiones'),2600)});save()}
+function misReady(){const m=misGet();return MIS.some((x,i)=>!m.cl[i]&&m[x.k]>=x.n)||(!m.bonus&&m.cl.every(Boolean))}
+function renderMis(){const m=misGet();$('misList').innerHTML=MIS.map((x,i)=>{const v=Math.min(m[x.k],x.n);return '<div><span>'+x.t+'<br><small>'+v+'/'+x.n+'</small></span><progress max="'+x.n+'" value="'+v+'"></progress><button data-m="'+i+'"'+(m.cl[i]||v<x.n?' disabled':'')+'>'+(m.cl[i]?'Cobrado':'🍯'+x.r)+'</button></div>'}).join('')+
+  '<div><span><b>Premio por las tres</b></span><button data-m="b"'+(m.bonus||!m.cl.every(Boolean)?' disabled':'')+'>'+(m.bonus?'Cobrado':'🍯30')+'</button></div>'}
+// ---------- album ----------
+function albWon(w,b){for(let l=b;l<LV_PER;l+=3)if((SV.stars[key(w,l)]||0)>0)return true;return false}
+function renderAlb(){SV.albPaid=SV.albPaid||[];let got=0,pay=0;
+  $('albList').innerHTML=WORLDS.map((wd,w)=>{const ws=[0,1,2].map(b=>albWon(w,b));got+=ws.filter(Boolean).length;
+    if(ws.every(Boolean)&&!SV.albPaid.includes(w)){SV.albPaid.push(w);pay+=50}
+    return '<div class="aw"><h5>'+(w+1)+'. '+wd.name+' · '+ws.filter(Boolean).length+'/3'+(ws.every(Boolean)?' ✓':'')+'</h5><div class="ai">'+ws.map((o,b)=>'<img src="a/il/'+wd.id+'_'+(b+1)+'.webp" class="'+(o?'':'no')+'" alt="'+(o?wd.name:'Sin descubrir')+'" loading="lazy">').join('')+'</div></div>'}).join('');
+  $('albP').textContent='Descubiertas: '+got+' de '+WORLDS.length*3+'. Completa un mundo del álbum y ganas 50 de miel.';
+  if(pay){SV.honey+=pay;save();sfx.done();toast('¡Álbum: mundo completo! +'+pay+' miel')}}
+// ---------- compartir / reto de amigo ----------
+function shareText(){const st='⭐'.repeat(G.stars||0);const url=location.origin+location.pathname+'?r='+G.w+'.'+G.l+'.'+G.score;
+  if(G.vs)return{t:'¡Le gané a Zumbot en Colmena! 🐝 ¿Tú puedes?',url:location.origin+location.pathname};
+  return{t:(G.daily?'Superé el Reto del día de Colmena':'Terminé el nivel '+(G.w+1)+'-'+(G.l+1)+' de Colmena')+' con '+G.score+' puntos '+st+' 🐝 ¿Me superas en el mismo panal?',url}}
+function share(){const{t,url}=shareText();if(navigator.share){navigator.share({text:t,url}).catch(()=>{})}else{window.open('https://wa.me/?text='+encodeURIComponent(t+' '+url),'_blank')}}
+let pendingCh=null;(function(){const m=/[?&]r=(\d+)\.(\d+)\.(\d+)/.exec(location.search);if(m){const w=+m[1],l=+m[2],sc=+m[3];if(w<WORLDS.length&&l<LV_PER)pendingCh=[w,l,sc]}})();
 function lose(why){
   if(state!=='play')return;state='end';sfx.bad();duck(.1);
   if(G.vs){endVs(false,why);return}
@@ -206,10 +251,10 @@ function lose(why){
 }
 function endVs(playerWon,why){
   const k='vs';
-  if(playerWon){SV.vsWins++;SV.honey+=10;save();say('jingle_victoria',.9);setTimeout(()=>say('zumbot_pierde'),900);
+  if(playerWon){SV.vsWins++;SV.honey+=10;misAdd('vs',1);G.stars=0;save();say('jingle_victoria',.9);setTimeout(()=>say('zumbot_pierde'),900);
     $('stars').innerHTML='';$('winT').textContent='¡Le ganaste a Zumbot!';$('winPic').src='a/zumbot_triste.webp';
     $('winTbl').innerHTML=[['Tus puntos',G.score],['Tiempo',Math.round((G.tEnd-G.t0)/1000)+' s'],['Avance de Zumbot',Math.round(100*ai.collected/G.total)+'%'],['Victorias contra Zumbot',SV.vsWins],['Miel ganada','+10']].map(r=>'<span>'+r[0]+'</span><b>'+r[1]+'</b>').join('');
-    $('winP').textContent='';$('bNext').style.display='';$('bNext').textContent='Revancha';
+    $('winP').textContent='';$('bNext').style.display='';$('bNext').textContent='Revancha';$('reveal').classList.remove('il');$('winPic').style.transform='';$('bShare').style.display='';
     setTimeout(()=>$('win').classList.add('on'),650)}
   else{say('jingle_derrota',.9);setTimeout(()=>say('zumbot_gana'),900);
     $('loseT').textContent=why==='ai'?'¡Zumbot terminó primero!':'¡Te trabaste!';$('losePic').src='a/zumbot_feliz.webp';
@@ -340,7 +385,7 @@ function draw(now){
 function showScreen(s){
   state=s==='game'?'play':s;
   $('home').classList.toggle('on',s==='home');$('map').classList.toggle('on',s==='map');$('hud').classList.toggle('on',s==='game');
-  for(const o of ['win','lose','shop','vsIntro','prof'])$(o).classList.remove('on');
+  for(const o of ['win','lose','shop','vsIntro','prof','mis','alb'])$(o).classList.remove('on');
   if(s!=='game'){showTip(null);G=null;ai=null}
   if(s==='map')renderMap();if(s==='home')updChip();
   if(s==='home'||s==='map')music('musica_menu',.3);
@@ -361,10 +406,16 @@ function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth(
   const y=new Date(t-864e5),yest=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate();SV.streak=SV.lastDay===yest?(SV.streak||0)%7+1:1;SV.lastDay=today;
   const R=[15,20,25,30,35,40,50][SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();
   setTimeout(()=>toast('Regalo del día '+SV.streak+'/7: +'+R+' miel'+(SV.streak===7?' y un poder de cada uno':'')),400)}
-$('bPlay').onclick=()=>{unlockAudio();dailyReward();if(!greeted){greeted=true;say('mielita_bienvenida')}showScreen('map')};
+$('bPlay').onclick=()=>{unlockAudio();dailyReward();if(!greeted){greeted=true;say('mielita_bienvenida')}if(pendingCh){const c=pendingCh;pendingCh=null;startLevel(c[0],c[1],false,{ch:c[2]});return}showScreen('map')};
+$('bDaily').onclick=()=>{unlockAudio();dailyReward();const[w,l]=dailyPick();startLevel(w,l,false,{daily:true})};
+$('bMis').onclick=()=>{unlockAudio();renderMis();$('mis').classList.add('on')};$('bMisX').onclick=()=>{$('mis').classList.remove('on');updChip()};
+$('misList').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b||b.disabled)return;const m=misGet(),i=b.dataset.m;
+  if(i==='b'){m.bonus=1;SV.honey+=30;toast('+30 miel: ¡misiones completas!')}else{m.cl[+i]=1;SV.honey+=MIS[+i].r;toast('+'+MIS[+i].r+' miel')}save();sfx.done();renderMis()});
+$('bAlb').onclick=()=>{unlockAudio();renderAlb();$('alb').classList.add('on')};$('bAlbX').onclick=()=>{$('alb').classList.remove('on');updChip()};
+$('bShare').onclick=share;
 const AV_PRICE=[0,0,100,100,100,250,250,500];
 if(!SV.avOwn)SV.avOwn=[1,2];if(!SV.av)SV.av=1;if(!SV.name)SV.name='Jugador';
-function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey}
+function updChip(){$('chipI').src='a/avatar_'+SV.av+'.webp';$('chipN').textContent=SV.name;$('chipH').textContent=SV.honey;$('dailyDot').classList.toggle('on',SV.dailyDay!==todayStr());$('misDot').classList.toggle('on',misReady())}
 function avGrid(el){el.innerHTML=AV_PRICE.map((p,i)=>{const n=i+1,own=SV.avOwn.includes(n);return '<button data-av="'+n+'" class="'+(SV.av===n?'sel':'')+(own?'':' no')+'"><img src="a/avatar_'+n+'.webp" alt="Avatar '+n+'">'+(own?(SV.av===n?'Puesto':'Usar'):'<i>🍯'+p+'</i>')+'</button>'}).join('')}
 function buyAv(n){if(SV.avOwn.includes(n)){SV.av=n}else{const p=AV_PRICE[n-1];if(SV.honey<p){toast('Te faltan '+(p-SV.honey)+' de miel');return}SV.honey-=p;SV.avOwn.push(n);SV.av=n;sfx.done();toast('¡Nuevo avatar!')}save();renderShop();renderProf();updChip()}
 function renderShop(){$('shopHoney').textContent=SV.honey;$('shopPw').innerHTML=['pista','nectar','humo'].map(p=>'<button data-pw="'+p+'"><img src="a/icono_'+p+'.webp" alt="">'+PW_NAME[p]+' (tienes '+(SV.pw[p]||0)+')<i>🍯'+PW_COST[p]+'</i></button>').join('');avGrid($('shopAv'))}
@@ -374,18 +425,20 @@ for(const id of ['shopAv','profAv'])$(id).addEventListener('click',e=>{const b=e
 $('bShop').onclick=()=>{unlockAudio();renderShop();$('shop').classList.add('on')};$('bShopX').onclick=()=>{$('shop').classList.remove('on');updChip();if(state==='map')renderMap()};
 $('chip').onclick=()=>{unlockAudio();renderProf();$('prof').classList.add('on')};
 $('bProfX').onclick=()=>{SV.name=($('profName').value.trim()||'Jugador').slice(0,14);save();updChip();$('prof').classList.remove('on')};
-updChip();
+updChip();if(pendingCh)setTimeout(()=>toast('¡Un amigo te retó! Toca Jugar para aceptar'),600);
 function maxWorld(){let m=0;for(let w=0;w<WORLDS.length;w++)if(unlocked(w,0))m=w;return m}
 let vsPick=null;
 $('bVs').onclick=()=>{unlockAudio();const m=maxWorld();const w=Math.floor(Math.random()*(m+1));vsPick=[w,Math.floor(Math.random()*3)];
   $('vsP').textContent='Panal: '+WORLDS[w].name+'. Los dos tienen el mismo panal y las mismas abejas. Gana quien lo termine primero.';$('vsIntro').classList.add('on');music('musica_versus',.3)};
 $('bVsGo').onclick=()=>startLevel(vsPick[0],vsPick[1],true);$('bVsX').onclick=()=>showScreen('home');
 $('mBack').onclick=()=>showScreen('home');$('mMute').onclick=()=>setMuted(!SV.muted);
-$('gBack').onclick=()=>showScreen(G&&G.vs?'home':'map');
-$('gRe').onclick=()=>{if(G)startLevel(G.w,G.l,G.vs)};
-$('bAgain').onclick=()=>startLevel(G.w,G.l,G.vs);$('bRetry').onclick=()=>startLevel(G.w,G.l,G.vs);
+const BACK=()=>G&&(G.vs||G.daily||G.ch)?'home':'map';
+$('gBack').onclick=()=>showScreen(BACK());
+const EX=()=>({daily:G.daily,ch:G.ch});
+$('gRe').onclick=()=>{if(G)startLevel(G.w,G.l,G.vs,EX())};
+$('bAgain').onclick=()=>startLevel(G.w,G.l,G.vs,EX());$('bRetry').onclick=()=>startLevel(G.w,G.l,G.vs,EX());
 $('bNext').onclick=()=>{if(G.vs){$('bVs').onclick();return}const n=nextLevel(G.w,G.l);if(n)startLevel(n[0],n[1])};
-$('bMap').onclick=()=>showScreen(G&&G.vs?'home':'map');$('bMap2').onclick=()=>showScreen(G&&G.vs?'home':'map');
+$('bMap').onclick=()=>showScreen(BACK());$('bMap2').onclick=()=>showScreen(BACK());
 $('pPista').onclick=()=>usePower('pista');$('pNectar').onclick=()=>usePower('nectar');$('pHumo').onclick=()=>usePower('humo');
 setMuted(SV.muted);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)curMusic&&curMusic.pause();else if(!SV.muted)curMusic&&curMusic.play().catch(()=>{})});
@@ -396,5 +449,5 @@ const ro=new ResizeObserver(fit);ro.observe(cv);
 let last=performance.now();
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt,now);draw(now);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
-window.__colmena={get G(){return G},get ai(){return ai},makeLevel,solveGreedy,pickGreedy,startLevel,unlockAll(){for(let w=0;w<WORLDS.length;w++)for(let l=0;l<LV_PER;l++)SV.stars[key(w,l)]=SV.stars[key(w,l)]||1;save();renderMap()}};
+window.__colmena={get G(){return G},get ai(){return ai},makeLevel,solveGreedy,solveDFS,pickGreedy,startLevel,unlockAll(){for(let w=0;w<WORLDS.length;w++)for(let l=0;l<LV_PER;l++)SV.stars[key(w,l)]=SV.stars[key(w,l)]||1;save();renderMap()}};
 }
