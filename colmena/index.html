@@ -14,6 +14,8 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#7cc7ef;overflow:hidden;font-family:Fredoka,system-ui,sans-serif;color:var(--cafe);user-select:none;-webkit-user-select:none}
 #wrap{position:fixed;inset:0;display:grid;place-items:center;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#bd{position:fixed;inset:-40px;background:#7cc7ef url(a/portada.jpg) center/cover;filter:blur(18px) saturate(1.15) brightness(.95);transform:scale(1.1);transition:background-image .4s}
+#stage{box-shadow:0 0 40px rgba(0,0,0,.25)}
 #stage{position:relative;aspect-ratio:9/16;height:min(100%,177.78vw);container-type:size;overflow:hidden;background:#7cc7ef}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .scr{position:absolute;inset:0;display:none;flex-direction:column;align-items:center}
@@ -171,7 +173,7 @@ body.novib #lose.on .card,body.novib #lose.on #losePic{animation:none}
 #tip.on{display:flex}#tip img{width:8cqh;flex:none}
 @media (prefers-reduced-motion:reduce){.node.cur{animation:none}.btn:active{transform:none}}
 </style></head><body>
-<div id="wrap"><div id="stage">
+<div id="bd"></div><div id="wrap"><div id="stage">
 <canvas id="cv" aria-label="Tablero del juego"></canvas>
 
 <div class="scr on" id="home">
@@ -181,7 +183,7 @@ body.novib #lose.on .card,body.novib #lose.on #losePic{animation:none}
   <button class="btn b" id="bVs"><img src="a/zumbot.webp" alt="" style="height:4cqh">Duelos</button>
   <button class="btn" id="bDaily" style="background:#ff7bc0;box-shadow:0 .9cqh 0 #c2508c">Reto del día<span id="dailyDot" class="dot"></span></button>
   <div class="row"><button class="btn y sm" id="bMis">Misiones<span id="misDot" class="dot"></span></button><button class="btn y sm" id="bAlb">Álbum</button><button class="btn y sm" id="bShop">Tienda</button></div>
-  <small>Versión de prueba 0.18.1 · 20 mundos · 100 niveles</small>
+  <small>Versión de prueba 0.18.2 · 20 mundos · 100 niveles</small>
 </div>
 
 <div class="scr" id="map">
@@ -254,8 +256,8 @@ body.novib #lose.on .card,body.novib #lose.on #losePic{animation:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-analytics-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-remote-config-compat.js"></script>
-<script src="firebase_config.js?v=0.181"></script>
-<script src="levels.js?v=0.181"></script>
-<script src="niveles.js?v=0.181"></script>
-<script src="game.js?v=0.181"></script>
+<script src="firebase_config.js?v=0.182"></script>
+<script src="levels.js?v=0.182"></script>
+<script src="niveles.js?v=0.182"></script>
+<script src="game.js?v=0.182"></script>
 </body></html>

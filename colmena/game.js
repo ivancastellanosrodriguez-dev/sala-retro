@@ -475,6 +475,7 @@ function showScreen(s){
   if(s!=='game'){showTip(null);G=null;if(ai&&ai.online)netLeave();ai=null}
   if(s==='map')renderMap();if(s==='home')updChip();
   if(s==='home'||s==='map')music('musica_menu',.3);
+  $('bd').style.backgroundImage=s==='home'?'url(a/portada.jpg)':s==='game'&&G?'url(a/fondo_'+WORLDS[G.w].id+'.jpg)':'linear-gradient(#8fd6f7,#bfe9a8 60%,#7cc95a)';
 }
 function nodesDone(w){for(let l=0;l<LV_PER;l++)if(!SV.stars[key(w,l)])return false;return true}
 function renderMap(){
@@ -489,8 +490,9 @@ function renderMap(){
 }
 $('worlds').addEventListener('click',e=>{const n=e.target.closest('.node');if(!n||n.classList.contains('lock'))return;sfx.tap();startLevel(+n.dataset.w,+n.dataset.l)});
 let greeted=false;
-function firstTouch(){unlockAudio();if(curMusic&&curMusic.paused&&!SV.muted)curMusic.play().catch(()=>{});if(!greeted&&state==='home'){greeted=true;setTimeout(()=>say('mielita_bienvenida'),250)}}
-['pointerdown','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,firstTouch,{once:true,capture:true}));
+function firstTouch(){unlockAudio();if(!curMusic&&(state==='home'||state==='map'))music('musica_menu',.3);if(curMusic&&curMusic.paused&&!SV.muted)curMusic.play().then(()=>{['pointerup','touchend','click','keydown'].forEach(ev=>document.removeEventListener(ev,firstTouch,true))}).catch(()=>{});if(!greeted&&state==='home'){greeted=true;setTimeout(()=>say('mielita_bienvenida'),250)}}
+['pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,firstTouch,true));
+if(state==='home')music('musica_menu',.3);
 function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();if(SV.lastDay===today)return;
   const y=new Date(t-864e5),yest=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate();SV.streak=SV.lastDay===yest?(SV.streak||0)%7+1:1;SV.lastDay=today;
   const R=[15,20,25,30,35,40,50][SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();
