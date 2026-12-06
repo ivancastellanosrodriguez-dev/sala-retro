@@ -579,23 +579,25 @@ async function cloudSync(){const u=gUser();if(!u||u.isAnonymous)return;try{const
   await FB.db.ref('users/'+u.uid+'/save').set({data:JSON.stringify(SV),t:firebase.database.ServerValue.TIMESTAMP})}catch(e){console.warn('sync',e)}}
 function cloudPush(){const u=gUser();if(!u||u.isAnonymous)return;clearTimeout(pushT);pushT=setTimeout(()=>{FB.db.ref('users/'+u.uid+'/save').set({data:JSON.stringify(SV),t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})},4000)}
 function srchShow(t){$('srchP').textContent=t;$('vsIntro').classList.remove('on');$('win').classList.remove('on');$('lose').classList.remove('on');$('srch').classList.add('on')}
-function mmCancel(silent){if(!mm)return;const m=mm;mm=null;clearTimeout(m.timer);if(m.qref){m.qref.off();m.qref.remove().catch(()=>{})}if(m.mref)m.mref.off();if(!silent)$('srch').classList.remove('on')}
+function mmCancel(silent){if(!mm)return;const m=mm;mm=null;clearTimeout(m.timer);clearInterval(m.hb);if(m.qref){m.qref.off();m.qref.remove().catch(()=>{})}if(m.mref)m.mref.off();if(!silent)$('srch').classList.remove('on')}
 async function findMatch(){unlockAudio();if(G)showScreen('home');mmCancel(true);srchShow('Buscando a alguien conectado para jugar el mismo panal…');music('musica_versus',.3);
   const my=mm={timer:0};let u;try{u=await ensureAuth()}catch(e){mm=null;$('srch').classList.remove('on');toast('Sin conexión: juega contra Zumbot');$('bVs').onclick();return}
   if(mm!==my)return;my.timer=setTimeout(()=>{if(mm!==my)return;mmCancel();toast('No hay nadie conectado ahorita. ¡Te toca contra Zumbot!');setTimeout(()=>{$('bVs').onclick();$('bVsGo').onclick()},500)},25000);
   const db=FB.db,now=Date.now();
-  try{const qs=await db.ref('queue').orderByChild('t').limitToLast(25).once('value');const cands=[];qs.forEach(c=>{const v=c.val();if(c.key!==u.uid&&v&&!v.match&&typeof v.t==='number'&&Math.abs(now-v.t)<60000)cands.push([c.key,v])});
+  try{const qs=await db.ref('queue').orderByChild('t').limitToLast(25).once('value');const cands=[];qs.forEach(c=>{const v=c.val();if(c.key!==u.uid&&v&&!v.match&&typeof v.t==='number'&&Math.abs(now-v.t)<22000)cands.push([c.key,v])});
     for(const[k,v]of cands){if(mm!==my)return;const mid=db.ref('matches').push().key;const tx=await db.ref('queue/'+k+'/match').transaction(cur=>cur?undefined:mid);
       if(tx.committed){const m=maxWorld();const w=Math.floor(Math.random()*(Math.max(2,m)+1)),l=Math.floor(Math.random()*3);
         await db.ref('matches/'+mid).set({p1:{uid:k,name:v.name||'Rival',av:v.av||1},p2:{uid:u.uid,name:SV.name,av:SV.av},w,l,t:firebase.database.ServerValue.TIMESTAMP});
         if(mm!==my)return;mmCancel(true);startOnline(mid,w,l,{uid:k,name:v.name||'Rival',av:v.av||1});return}}
-    if(mm!==my)return;const qref=db.ref('queue/'+u.uid);my.qref=qref;qref.onDisconnect().remove();await qref.set({name:SV.name,av:SV.av,t:firebase.database.ServerValue.TIMESTAMP});
+    if(mm!==my)return;const qref=db.ref('queue/'+u.uid);my.qref=qref;qref.onDisconnect().remove();await qref.set({name:SV.name,av:SV.av,t:firebase.database.ServerValue.TIMESTAMP});my.hb=setInterval(()=>{if(mm!==my||!my.qref){clearInterval(my.hb);return}qref.child('t').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{})},8000);
     qref.child('match').on('value',sn=>{const mid=sn.val();if(!mid||mm!==my)return;qref.child('match').off();srchShow('¡Rival encontrado! Preparando el panal…');
       const mref=db.ref('matches/'+mid);my.mref=mref;mref.on('value',ms=>{const M=ms.val();if(!M||M.w==null||mm!==my)return;mref.off();qref.onDisconnect().cancel();qref.remove().catch(()=>{});my.qref=null;mmCancel(true);startOnline(mid,M.w,M.l,M.p2)})})}
   catch(e){console.warn(e);if(mm===my){mmCancel();toast('No se pudo buscar rival: juega contra Zumbot');$('bVs').onclick()}}}
 function startOnline(mid,w,l,opp){$('srch').classList.remove('on');startLevel(w,l,true,{online:true});const lv=makeLevel(w,l,true);
   ai={online:true,mid,name:(opp.name||'Rival').slice(0,14),av:opp.av||1,uid:opp.uid,q:[],st:{g:cloneG(lv.grid),lanes:lv.lanes.map(L=>L.map(b=>({...b}))),slots:Array(lv.N).fill(null)},collected:0,flash:0,stuck:false,done:false,oppWin:false,left:false,last:performance.now()};
-  const me=gUser().uid,base=FB.db.ref('matches/'+mid);net={base,me,refs:[],ended:false};const a=ai;try{base.child('end/'+me).onDisconnect().set('left')}catch(e){}
+  const me=gUser().uid,base=FB.db.ref('matches/'+mid);net={base,me,refs:[],ended:false};const a=ai;try{base.child('end/'+me).onDisconnect().set('left');base.child('on/'+me).set(Date.now())}catch(e){}
+  const onr=base.child('on/'+opp.uid);onr.on('value',sn=>{if(ai===a&&sn.val())a.seen=true});net.refs.push(onr);
+  setTimeout(()=>{if(ai!==a||a.seen||a.done||a.q.length)return;a.done=true;toast('Tu rival no se conectó. Buscando otro…');netLeave();ai=null;findMatch()},12000);
   const mv=base.child('moves/'+opp.uid);mv.on('child_added',sn=>{if(ai===a){a.q.push(sn.val());a.last=performance.now()}});net.refs.push(mv);
   const en=base.child('end/'+opp.uid);en.on('value',sn=>{const v=sn.val();if(ai!==a||!v)return;if(v==='win')a.oppWin=true;else if(v==='left')a.left=true;else if(v==='stuck'&&!a.stuck){a.stuck=true;toast('¡'+a.name+' se trabó!')}});net.refs.push(en);
   showTip('¡Duelo en línea contra '+ai.name+'! Mismo panal, mismas abejas. Gana quien lo termine primero.','reina_mielita');setTimeout(()=>showTip(null),3500)}
