@@ -46,10 +46,11 @@ const inb=(r,c)=>r>=0&&c>=0&&r<ROWS&&c<COLS;
 function exposedB(g,r,c){const n=nbrs(r,c);for(let i=4;i<6;i++){const[y,x]=n[i];if(!(y>=ROWS||x<0||x>=COLS||!g[y][x]))return false}return true}
 function exposedAny(g,r,c){for(const[y,x]of nbrs(r,c))if(!inb(y,x)||!g[y][x])return true;return false}
 function reach(g,r,c,any){return any?exposedAny(g,r,c):exposedB(g,r,c)}
-function hasReach(g,k,any){for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(g[r][c]===k&&reach(g,r,c,any))return true;return false}
+const ICE='~',bk=v=>v&&v.replace(ICE,'');
+function hasReach(g,k,any){const kf=k+ICE;for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if((g[r][c]===k||g[r][c]===kf)&&reach(g,r,c,any))return true;return false}
 function cellXY(r,c){return[BX+cw*(c+.5+(r%2?.5:0)),BY+ch/2+r*rs]}
 // instant collection used by solver / AI / hints
-function collectInstant(g,k,n,any){let got=0,go=true;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++)if(g[r][c]===k&&reach(g,r,c,any)){g[r][c]='';n--;got++;go=true}}return got}
+function collectInstant(g,k,n,any){let got=0,go=true;const kf=k+ICE;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++){const v=g[r][c];if((v===k||v===kf)&&reach(g,r,c,any)){g[r][c]=v===kf?k:'';n--;got++;go=true}}}return got}
 function cloneG(g){return g.map(r=>r.slice())}
 // simulate a whole state for greedy decisions: st={g,lanes,slots,N}
 function settle(st){let moved=true;while(moved){moved=false;for(let i=0;i<st.slots.length;i++){const s=st.slots[i];if(s&&hasReach(st.g,s.k)){const got=collectInstant(st.g,s.k,s.n);s.n-=got;if(s.n<=0)st.slots[i]=null;moved=true}}}}
@@ -82,7 +83,7 @@ function rng(seed){let s=seed%2147483647;if(s<=0)s+=2147483646;return()=>(s=s*16
 function layers(g){const L=g.map(r=>r.map(()=>0)),h=cloneG(g);let round=0,left=g.flat().filter(Boolean).length;
   while(left>0&&round<60){const rm=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(h[r][c]&&exposedB(h,r,c))rm.push([r,c]);if(!rm.length)break;for(const[r,c]of rm){h[r][c]='';L[r][c]=round;left--}round++}return L}
 function makeLevel(w,l,vs,mixScale=1){
-  if(window.GEN&&window.GEN[w]&&window.GEN[w][l]){const g=window.GEN[w][l];return{grid:g.grid.map(r=>r.slice()),lanes:g.lanes.map(L=>L.map(b=>({...b}))),N:g.N,colors:[...new Set(g.grid.flat().filter(Boolean))],total:g.grid.flat().filter(Boolean).length,d:g.d}}
+  if(window.GEN&&window.GEN[w]&&window.GEN[w][l]){const g=window.GEN[w][l];return{grid:g.grid.map(r=>r.slice()),lanes:g.lanes.map(L=>L.map(b=>({...b}))),N:g.N,colors:[...new Set(g.grid.flat().filter(Boolean).map(bk))],total:g.grid.flat().filter(Boolean).length,d:g.d}}
   const world=WORLDS[w],src=world.boards[l%3];let grid=src.map(r=>r.slice());
   if(l>=3){grid=grid.map((row,r)=>{const m=row.slice().reverse();return r%2?m.slice(1).concat(['']):m})}
   const idx=w*LV_PER+l,d=Math.min(1,Math.max(0,idx-1)/40);
@@ -95,10 +96,11 @@ function makeLevel(w,l,vs,mixScale=1){
       const opts=pal.filter(k=>k!==orig).sort((a,b)=>cnt0[a]-cnt0[b]);const k=opts[Math.floor(RM()*Math.min(2,opts.length))];
       let blob=[[r0,c0]],size=2+Math.floor(RM()*3);for(let i=0;i<blob.length&&blob.length<size;i++){for(const[y,x]of nbrs(...blob[i]))if(inb(y,x)&&grid[y][x]===orig&&!blob.some(b=>b[0]===y&&b[1]===x)&&blob.length<size)blob.push([y,x])}
       for(const[y,x]of blob){cnt0[grid[y][x]]--;grid[y][x]=k;cnt0[k]++;todo--}}}// ramps up fast: from world 2 it gets real, full difficulty around world 10
+  if(w>=8&&w<=11){const RF=rng(313+w*41+l*11+(OPT.seed||0)*7);const fr=.07+.02*(w-8);for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(grid[r][c]&&RF()<fr)grid[r][c]+=ICE}
   const N=idx<2?5:idx<75?4:3;
   const cellsN=grid.flat().filter(Boolean).length,sc=Math.max(1,cellsN/110);const big=Math.round(Math.max(5,10-5*d)*sc),sizes=[big,Math.max(3,big-Math.round(2*sc)),big+Math.round(sc),Math.max(3,Math.round(3*sc))];
   const Lr=layers(grid),cnt={},lay={};
-  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=grid[r][c];if(k){cnt[k]=(cnt[k]||0)+1;lay[k]=(lay[k]||0)+Lr[r][c]}}
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const v=grid[r][c];if(v){const k=bk(v),e=v===k?1:2;cnt[k]=(cnt[k]||0)+e;lay[k]=(lay[k]||0)+Lr[r][c]*e}}
   // target: chance that random tapping wins
   const WT=[.95,.88,.82,.78,.75,.72,.70,.68,.65,.63,.60,.58,.57,.55,.54,.52,.50,.48,.45,.40];const LT=[1,1,.8,1.08,.72];
   const target=idx<2?.97:Math.min(.95,WT[w]*LT[l]*.75);
@@ -116,7 +118,7 @@ function makeLevel(w,l,vs,mixScale=1){
     if(err<bErr){bErr=err;best=lanes}
     if(err<.07)break;
   }
-  if(best)return{grid,lanes:best,N,colors:Object.keys(cnt),total:Object.values(cnt).reduce((a,b)=>a+b,0),d};
+  if(best)return{grid,lanes:best,N,colors:Object.keys(cnt),total:grid.flat().filter(Boolean).length,d};
   if(mixScale>.1)return makeLevel(w,l,vs,mixScale*.5);
   // fallback: pure layer order
   const list=[];for(const k in cnt){let left=cnt[k];while(left>0){const s=Math.min(left,8);list.push({k,n:s,o:lay[k]/cnt[k]});left-=s}}
@@ -149,6 +151,7 @@ function startLevel(w,l,vs=false,ex={}){
   else if(w===0&&l===0&&!vs){showTip('Toca una abeja: vuela a recoger las celdas de su color que no tengan nada abajo (las que brillan con un círculo).','reina_mielita');if(!SV.seenTut)say('mielita_tutorial_1')}
   else if(w===0&&l===1&&!vs)showTip('El número de cada abeja es cuántas celdas puede llevar. Si le sobran, espera abajo.','reina_mielita');
   else if(w===0&&l===2&&!vs)showTip('Piensa antes de tocar: si mandas una abeja cuyo color está tapado, se queda esperando y ocupa un lugar. Mantén pulsada una abeja para ver qué celdas recogería.','reina_mielita');
+  else if(w===8&&l===0&&!vs)showTip('¡Celdas congeladas! La primera abeja de ese color que llega rompe el hielo y gasta 1 de su número. Después ya se puede recoger.','reina_mielita');
   else if(SV.pwNew&&!vs){const p=SV.pwNew;SV.pwNew=null;save();showTip('¡Poder nuevo! '+PW_NAME[p]+': '+PW_DESC[p]+'. Lo encuentras a la derecha.','reina_mielita_feliz')}
   else showTip(null);
 }
@@ -156,8 +159,10 @@ function showTip(t,who){const e=$('tip');if(t){$('tipT').textContent=t;$('tipI')
 let toastT=0;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),1600)}
 
 function launch(b,from){sfx.buzz();G.busy=true;G.active={...b,x:from[0],y:from[1],t:null,combo:0,face:1,any:G.nectar};if(G.nectar){G.nectar=false;updPowers()}}
-function nextTarget(a){let best=null,bd=1e9;
-  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(G.grid[r][c]===a.k&&reach(G.grid,r,c,a.any)){const[x,y]=cellXY(r,c),d=(x-a.x)**2+(y-a.y)**2;if(d<bd){bd=d;best=[r,c,x,y]}}
+function planSeq(g0,k,n,any){const g=cloneG(g0),S=[];let go=true;const kf=k+ICE;while(go&&n>0){go=false;for(let r=0;r<ROWS&&n>0;r++)for(let c=0;c<COLS&&n>0;c++){const v=g[r][c];if((v===k||v===kf)&&reach(g,r,c,any)){g[r][c]=v===kf?k:'';n--;S.push([r,c]);go=true}}}return S}
+function nextTarget(a){if(!a.seq)a.seq=planSeq(G.grid,a.k,a.n,a.any);const q=a.seq.shift();if(q){const[x,y]=cellXY(q[0],q[1]);return[q[0],q[1],x,y]}return null}
+function nextTargetOld(a){let best=null,bd=1e9;
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if((G.grid[r][c]===a.k||G.grid[r][c]===a.k+ICE)&&reach(G.grid,r,c,a.any)){const[x,y]=cellXY(r,c),d=(x-a.x)**2+(y-a.y)**2;if(d<bd){bd=d;best=[r,c,x,y]}}
   return best}
 function finishActive(){
   const a=G.active;G.active=null;
@@ -296,7 +301,7 @@ cv.addEventListener('pointerdown',e=>{
     press={l,G,tm:setTimeout(()=>{if(press&&press.G===G&&G.lanes[l].length){G.preview=l;G.prevSet=previewSet(G.lanes[l][0]);press.shown=true}},380)};return}}
 });
 let press=null;
-function previewSet(b){const g2=cloneG(G.grid);const got=collectInstant(g2,b.k,b.n,G.nectar);const S=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(G.grid[r][c]&&!g2[r][c])S.push([r,c]);return{S,got,n:b.n}}
+function previewSet(b){const g2=cloneG(G.grid);const got=collectInstant(g2,b.k,b.n,G.nectar);const S=[];for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(G.grid[r][c]!==g2[r][c])S.push([r,c]);return{S,got,n:b.n}}
 function pressEnd(fire){if(!press)return;clearTimeout(press.tm);const p=press;press=null;if(G&&p.G===G){const shown=p.shown;G.preview=-1;G.prevSet=null;
   if(fire&&!shown&&state==='play'&&!G.busy&&G.lanes[p.l].length){const[bx,by]=laneXY(p.l,0);const b=G.lanes[p.l].shift();G.moves++;G.hint=-1;showTip(null);launch(b,[bx,by])}}}
 cv.addEventListener('pointerup',()=>pressEnd(true));cv.addEventListener('pointercancel',()=>pressEnd(false));cv.addEventListener('pointerleave',()=>pressEnd(false));
@@ -311,6 +316,7 @@ function update(dt,now){
     if(Math.abs(dx)>1)a.face=dx<0?-1:1;
     if(d<=sp){a.x=tx;a.y=ty;
       if(a.t==='end')finishActive();
+      else if(G.grid[a.t[0]][a.t[1]]===a.k+ICE){const[r,c,x,y]=a.t;G.grid[r][c]=a.k;a.n--;sfx.slot();floats.push({x,y:y-14,t:'¡Crack!',life:.8});for(let i=0;i<9;i++){const an=Math.random()*6.28,v=50+Math.random()*110;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-30,life:.6,k:'hielo'})}a.t=null}
       else{const[r,c,x,y]=a.t;G.grid[r][c]='';a.n--;a.combo++;G.collected++;const pts=10+2*(a.combo-1);G.score+=pts;sfx.pop(a.combo);
         G.cells.push({x,y,k:a.k,life:1});if(a.combo>=5&&a.combo%5===0)floats.push({x,y:y-16,t:'¡Combo x'+a.combo+'!',life:1.2});
         for(let i=0;i<7;i++){const an=Math.random()*6.28,v=60+Math.random()*120;parts.push({x,y,vx:Math.cos(an)*v,vy:Math.sin(an)*v-40,life:.6,k:a.k})}
@@ -325,6 +331,7 @@ function update(dt,now){
 }
 
 // ---------- draw ----------
+function iceCell(x,y){const R=cw*.56;ctx.save();ctx.beginPath();for(let i=0;i<6;i++){const an=Math.PI/6+i*Math.PI/3;ctx.lineTo(x+R*Math.cos(an),y+R*Math.sin(an))}ctx.closePath();ctx.fillStyle='rgba(205,240,255,.62)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.6;ctx.stroke();ctx.beginPath();ctx.moveTo(x-R*.45,y-R*.3);ctx.lineTo(x+R*.1,y+R*.05);ctx.lineTo(x-R*.05,y+R*.45);ctx.moveTo(x+R*.1,y+R*.05);ctx.lineTo(x+R*.45,y-R*.2);ctx.stroke();ctx.restore()}
 function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
 function txt(t,x,y,size,fill='#fff',align='left',stroke='#6b3d1f'){ctx.font='700 '+size+'px Fredoka,sans-serif';ctx.textAlign=align;ctx.textBaseline='middle';ctx.lineWidth=Math.max(3,size/5);ctx.strokeStyle=stroke;ctx.lineJoin='round';ctx.strokeText(t,x,y);ctx.fillStyle=fill;ctx.fillText(t,x,y)}
 function badge(x,y,n,s=1){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#fff';ctx.strokeStyle='#6b3d1f';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='#6b3d1f';ctx.font='700 17px Fredoka,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(n,0,1);ctx.restore()}
@@ -339,13 +346,13 @@ function draw(now){
   // board
   ctx.fillStyle='rgba(255,247,230,.8)';rr(BX-14,BY-12,BW+28,BH+24,26);ctx.fill();ctx.strokeStyle='#ffc928';ctx.lineWidth=6;ctx.stroke();
   const any=(G.active&&G.active.any)||G.nectar;
-  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=G.grid[r][c];if(!k)continue;const[x,y]=cellXY(r,c);const ok=reach(G.grid,r,c,any);
-    hex(IMG['celda_'+k+'.webp'],x,y,cw+1,ok?1:.62);if(ok&&state==='play'){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,cw*.17,0,7);ctx.stroke()}}
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const v=G.grid[r][c];if(!v)continue;const k=bk(v);const[x,y]=cellXY(r,c);const ok=reach(G.grid,r,c,any);
+    hex(IMG['celda_'+k+'.webp'],x,y,cw+1,ok?1:.62);if(v!==k)iceCell(x,y);if(ok&&state==='play'){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(x,y,cw*.17,0,7);ctx.stroke()}}
   if(G.prevSet){const P=G.prevSet,pulse=.6+.4*Math.sin(now/120);ctx.fillStyle='rgba(60,30,10,.35)';rr(BX-14,BY-12,BW+28,BH+24,26);ctx.fill();
     for(const[r,c]of P.S){const[x,y]=cellXY(r,c);hex(IMG['celda_'+G.lanes[G.preview][0].k+'.webp'],x,y,(cw+1)*(1+.12*pulse),1);ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,cw*.3,0,7);ctx.stroke()}
     txt(P.got?'Recogería '+P.got+' de '+P.n+(P.got<P.n?' · '+(P.n-P.got)+' a esperar':''):'No alcanza ninguna: se iría a esperar',W/2,BY+BH+18,19,'#fff')}
   for(const c of G.cells){const s=c.life;hex(IMG['celda_'+c.k+'.webp'],c.x,c.y,(cw+1)*(.4+.6*s)*(1+.25*(1-s)),s)}
-  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/.6);ctx.fillStyle=COL[p.k];ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fill()}ctx.globalAlpha=1;
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life/.6);ctx.fillStyle=p.k==='hielo'?'#dff6ff':COL[p.k];ctx.beginPath();ctx.arc(p.x,p.y,4.5,0,7);ctx.fill()}ctx.globalAlpha=1;
   // header
   const mi=IMG['mundo_'+world.id+'.webp'];if(mi&&mi.complete)ctx.drawImage(mi,74,10,54,54);
   txt(G.vs?'Contra Zumbot':'Nivel '+(G.w+1)+'-'+(G.l+1),134,22,20);
@@ -368,7 +375,7 @@ function draw(now){
     txt('Zumbot',zx+52,zy+18,13,'#2a6fb5','left','#fff');txt(Math.round(100*ai.collected/G.total)+'%',zx+52,zy+38,16,'#6b3d1f','left','#fff');
     const mc=7,mr=mc*Math.sqrt(3)/2*.98,ox=zx+(zw-13.5*mc)/2,oy=zy+56;
     for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){const k=ai.st.g[r][c];const x=ox+mc*(c+.5+(r%2?.5:0)),y=oy+mr*(r+.5);
-      ctx.fillStyle=k?COL[k]:'rgba(107,61,31,.08)';ctx.beginPath();ctx.arc(x,y,mc*.46,0,7);ctx.fill()}
+      ctx.fillStyle=k?COL[bk(k)]:'rgba(107,61,31,.08)';ctx.beginPath();ctx.arc(x,y,mc*.46,0,7);ctx.fill()}
     if(ai.stuck)txt('¡Se trabó!',zx+zw/2,zy+zh-14,14,'#fff','center','#c0392b');
   }else{ctx.fillStyle='rgba(107,61,31,.4)';rr(BX,BY+BH+16,BW,10,5);ctx.fill();ctx.fillStyle='#ffc928';rr(BX,BY+BH+16,BW*G.collected/G.total,10,5);ctx.fill()}
   // slots
