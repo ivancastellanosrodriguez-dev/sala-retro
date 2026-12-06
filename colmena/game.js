@@ -507,7 +507,7 @@ function showGift(R,lost){const n=SV.streakDays;$('giftT').textContent=n>1?'🔥
   $('giftDays').innerHTML=GIFT.map((v,i)=>'<div class="gd'+(i+1<SV.streak?' done':i+1===SV.streak?' today':'')+(i===6?' d7':'')+'">Día '+(i+1)+'<b>'+(i+1<SV.streak?'✓':'🍯'+v)+'</b>'+(i===6?'<span>+ 3 poderes</span>':'')+'</div>').join('');
   $('bGift').textContent='¡Recoger +'+R+' miel!';$('gift').classList.add('on');sfx.done&&sfx.done()}
 $('bGift').onclick=()=>{$('gift').classList.remove('on');vib([30,40,30]);toast('+'+$('bGift').textContent.match(/\d+/)[0]+' miel')};
-setTimeout(()=>{if(state==='home')dailyReward()},1400);
+setTimeout(()=>{if(state==='home'&&!$('intro').classList.contains('on'))dailyReward()},1400);
 function askReview(){try{const R=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapgoInAppReview;if(R&&R.requestReview){R.requestReview().catch(()=>{});track('review_ask',{})}}catch(e){}}
 $('bPlay').onclick=()=>{unlockAudio();dailyReward();if(pendingCh){const c=pendingCh;pendingCh=null;greeted=true;startLevel(c[0],c[1],false,{ch:c[2]});return}showScreen('map');if(!greeted){greeted=true;say('mielita_bienvenida')}};
 $('bDaily').onclick=()=>{unlockAudio();dailyReward();const[w,l]=dailyPick();startLevel(w,l,false,{daily:true})};
@@ -679,6 +679,7 @@ function applySet(){SV.muted=false;SV.offMus=!$('setMus').checked;SV.offSfx=!$('
 for(const id of ['setMus','setSfx','setVox','setVib'])$(id).onchange=()=>{applySet();if(id==='setSfx'&&!SV.offSfx)sfx.done&&sfx.done();if(id==='setVib')vib(30)};
 $('bSetX').onclick=()=>$('set').classList.remove('on');$('mMute').textContent=SV.muted||(SV.offMus&&SV.offSfx&&SV.offVox)?'×':'⚙';
 async function onBack(){
+  if($('intro').classList.contains('on')){$('introSkip').click();return}
   if($('conf').classList.contains('on')){confDone(false);return}
   const open=['set','gift','shop','mis','alb','prof','vsIntro','srch','win','lose'].find(o=>$(o).classList.contains('on'));
   if(open==='prof'){$('bProfX').click();return}if(open==='srch'){$('bSrchX').click();return}
@@ -692,4 +693,12 @@ window.__onBack=onBack;try{if(NATIVE&&Capacitor.Plugins.App)Capacitor.Plugins.Ap
 // JS errors to Analytics
 window.addEventListener('error',e=>{try{track('js_error',{msg:String(e.message).slice(0,90),src:String(e.filename||'').split('/').pop().slice(0,30)+':'+e.lineno})}catch(_){}});
 window.addEventListener('unhandledrejection',e=>{try{track('js_error',{msg:('promise '+(e.reason&&e.reason.message||e.reason)).slice(0,90)})}catch(_){}});
+
+// ---------- intro video ----------
+function showIntro(first){const v=$('introV'),box=$('intro');hush();curMusic&&curMusic.pause();box.classList.add('on');$('introSnd').style.display='none';v.currentTime=0;v.muted=!!(SV.muted||SV.offVox&&SV.offMus);
+  v.play().catch(()=>{v.muted=true;$('introSnd').style.display='block';v.play().catch(()=>{})});track('intro_start',{first:first?1:0});
+  const end=()=>{v.pause();box.classList.remove('on');SV.introSeen=1;save();v.onended=null;if(!SV.muted&&!SV.offMus)curMusic&&curMusic.play().catch(()=>{});if(state==='home')setTimeout(dailyReward,300)};
+  v.onended=end;$('introSkip').onclick=()=>{track('intro_skip',{t:Math.round(v.currentTime)});end()};$('introSnd').onclick=()=>{v.muted=false;$('introSnd').style.display='none';v.play().catch(()=>{})}}
+$('bIntro').onclick=()=>{$('set').classList.remove('on');showIntro(false)};
+if(!SV.introSeen&&!pendingCh)setTimeout(()=>showIntro(true),200);
 }
