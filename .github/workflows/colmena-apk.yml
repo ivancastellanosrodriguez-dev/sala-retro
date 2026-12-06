@@ -36,8 +36,9 @@ jobs:
         run: |
           chmod +x gradlew
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > $RUNNER_TEMP/up.jks
-            export KS_FILE=$RUNNER_TEMP/up.jks KS_PW="$KS_PW_IN"
+            printf "%s" "$KS_B64" | tr -d ' \r\n' | base64 -d > $RUNNER_TEMP/up.jks
+            export KS_FILE=$RUNNER_TEMP/up.jks KS_PW="$(printf "%s" "$KS_PW_IN" | tr -d ' \r\n\t')"
+            echo "pw len: ${#KS_PW}"
             ./gradlew assembleRelease bundleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk ../../Colmena.apk
             cp app/build/outputs/bundle/release/app-release.aab ../../Colmena.aab
