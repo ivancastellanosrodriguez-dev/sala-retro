@@ -716,4 +716,16 @@ async function checkUpdate(){try{if(!NATIVE)return;const mine=(document.querySel
   const cmp=(x,y)=>{const A=x.split('.').map(Number),B=y.split('.').map(Number);for(let i=0;i<3;i++){const d=(A[i]||0)-(B[i]||0);if(d)return d}return 0};
   if(j.v&&mine&&cmp(j.v,mine)>0){const b=$('upd');b.textContent='⬇ Hay una versión nueva ('+j.v+'). Toca para descargar';b.classList.add('on');b.onclick=()=>{track('update_tap',{v:j.v});window.open(j.url||'https://ivancastellanosrodriguez-dev.github.io/sala-retro/colmena/descargar.html','_blank')}}}catch(e){}}
 setTimeout(checkUpdate,4000);
+
+// ---------- beta testers signup ----------
+function renderTesterBtn(){const b=$('bTester');if(b)b.style.display=SV.tester?'none':''}
+function openTester(){const u=gUser();$('testerMail').value=(u&&!u.isAnonymous&&u.email)||SV.testerMail||'';$('testerMsg').textContent='';$('tester').classList.add('on');track('tester_open',{})}
+async function saveTester(){const m=$('testerMail').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m)){$('testerMsg').textContent='Escribe un correo válido (de preferencia Gmail).';return}
+  $('bTesterOk').disabled=true;$('testerMsg').textContent='Guardando…';
+  try{const u=await ensureAuth();await FB.db.ref('users/'+u.uid+'/tester').set({email:m,name:(SV.name||'').slice(0,20),t:Date.now(),v:(document.querySelector('#home small').textContent.match(/\d+\.\d+/)||[''])[0]});
+    SV.tester=1;SV.testerMail=m;save();track('tester_signup',{});$('tester').classList.remove('on');renderTesterBtn();toast('¡Listo! Te llegará la invitación a Google Play a '+m);sfx.done&&sfx.done()}
+  catch(e){$('testerMsg').textContent='No se pudo guardar. Revisa tu internet e inténtalo de nuevo.'}finally{$('bTesterOk').disabled=false}}
+$('bTester').onclick=()=>{unlockAudio();openTester()};$('bTesterOk').onclick=saveTester;$('bTesterX').onclick=()=>$('tester').classList.remove('on');
+$('bTesterG').onclick=async()=>{try{await googleLogin()}catch(e){}setTimeout(()=>{const u=gUser();if(u&&!u.isAnonymous&&u.email)$('testerMail').value=u.email},800)};
+renderTesterBtn();
 }
