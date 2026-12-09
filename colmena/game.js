@@ -151,7 +151,7 @@ function makeLevel(w,l,vs,mixScale=1){
 // ---------- layout ----------
 const BX=30,BY=96,BW=480,cw=BW/(COLS+.5),ch=cw*2/Math.sqrt(3),rs=ch*.75,BH=(ROWS-1)*rs+ch;
 const SY=640,LY=752;
-const slotXY=(i,N)=>[W/2-30+(i-(N-1)/2)*88,SY];
+const SSTEP=N=>N>5?74:88,slotXY=(i,N)=>[W/2-30+(i-(N-1)/2)*SSTEP(N),SY];
 const laneXY=(l,j)=>[95+l*140,LY+j*60];
 
 // ---------- game state ----------
@@ -460,9 +460,9 @@ function draw(now){
     if(ai.stuck)txt('¡Se trabó!',zx+zw/2,zy+zh-14,14,'#fff','center','#c0392b');
   }else{ctx.fillStyle='rgba(107,61,31,.4)';rr(BX,BY+BH+16,BW,10,5);ctx.fill();ctx.fillStyle='#ffc928';rr(BX,BY+BH+16,BW*G.collected/G.total,10,5);ctx.fill()}
   // slots
-  const sw=G.N*88+12;ctx.fillStyle='rgba(107,61,31,.55)';rr(W/2-30-sw/2,SY-46,sw,92,30);ctx.fill();
-  for(let i=0;i<G.N;i++){const[x,y]=slotXY(i,G.N);hex(IMG['celda_vacia.webp'],x,y,72,.9);const s=G.slots[i];
-    if(s){const sc=1+Math.max(0,s.pop)*.3;bee(s.k,x,y-4,64*sc,1,now/300+i);badge(x+24,y+24,s.n,.9)}}
+  const sw=G.N*SSTEP(G.N)+12,hs=G.N>5?64:72;ctx.fillStyle='rgba(107,61,31,.55)';rr(W/2-30-sw/2,SY-46,sw,92,30);ctx.fill();
+  for(let i=0;i<G.N;i++){const[x,y]=slotXY(i,G.N);hex(IMG['celda_vacia.webp'],x,y,hs,.9);const s=G.slots[i];
+    if(s){const sc=1+Math.max(0,s.pop)*.3;bee(s.k,x,y-4,(hs-8)*sc,1,now/300+i);badge(x+24,y+24,s.n,.9)}}
   // lanes
   for(let l=0;l<3;l++){const L=G.lanes[l];
     for(let j=Math.min(L.length,3)-1;j>=0;j--){const[x,y]=laneXY(l,j);const b=L[j],sz=j?66-j*8:100;
@@ -503,17 +503,36 @@ let greeted=false;
 function firstTouch(){unlockAudio();if(introOn())return;if(!curMusic&&(state==='home'||state==='map'))music('musica_menu',.3);if(curMusic&&curMusic.paused&&!SV.muted&&!SV.offMus&&!introOn())curMusic.play().then(()=>{['pointerup','touchend','click','keydown'].forEach(ev=>document.removeEventListener(ev,firstTouch,true))}).catch(()=>{});if(!greeted&&state==='home'){greeted=true;setTimeout(()=>say('mielita_bienvenida'),250)}}
 ['pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,firstTouch,true));
 if(state==='home')music('musica_menu',.3);
-const GIFT=[15,20,25,30,35,40,50];
+// Racha diaria v0.29: premios que suben, cofres el día 3 y 7, un día de perdón por semana y cofre de bienvenida al volver.
+const GIFT=[{h:10},{h:15},{h:20,c:1},{h:20},{h:25},{h:30},{h:40,c:2}];
+function dnum(s){const p=String(s||'').split('-').map(Number);return p.length===3&&p[0]?Math.round(Date.UTC(p[0],p[1]-1,p[2])/864e5):null}
+function chestLoot(big){const op=Object.keys(PW_UNLOCK).filter(pwOpen),L=[];const pk=()=>op.length?op[Math.floor(Math.random()*op.length)]:'pista';
+  if(big){const h=30+5*Math.floor(Math.random()*5);L.push({h});(op.length?op:['pista']).forEach(p=>L.push({p,n:1}));L.push({p:pk(),n:1})}
+  else{L.push({h:10+5*Math.floor(Math.random()*3)});L.push({p:pk(),n:1})}return L}
+function giveLoot(L){for(const r of L){if(r.h)SV.honey+=r.h;if(r.p)SV.pw[r.p]=(SV.pw[r.p]||0)+r.n}}
+function lootTxt(r){return r.h?'🍯 +'+r.h+' miel':(r.p==='pista'?'💡':r.p==='nectar'?'🌼':'💨')+' +'+r.n+' '+PW_NAME[r.p]}
 function dailyReward(){const t=new Date(),today=t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate();if(SV.lastDay===today)return;
-  const y=new Date(t-864e5),yest=y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate();const cont=SV.lastDay===yest,lost=!cont&&(SV.streakDays||0)>=3?SV.streakDays:0;
-  SV.streak=cont?(SV.streak||0)%7+1:1;SV.streakDays=cont?(SV.streakDays||SV.streak-1||0)+1:1;SV.streakBest=Math.max(SV.streakBest||0,SV.streakDays);SV.lastDay=today;
-  const R=GIFT[SV.streak-1];SV.honey+=R;if(SV.streak===7){SV.pw.pista++;SV.pw.nectar++;SV.pw.humo++}save();updChip();track('streak',{days:SV.streakDays});
-  setTimeout(()=>showGift(R,lost),500)}
-function showGift(R,lost){const n=SV.streakDays;$('giftT').textContent=n>1?'🔥 ¡Racha de '+n+' días!':'🎁 Regalo del día';
-  $('giftP').textContent=lost?'Se rompió tu racha de '+lost+' días. ¡Empieza otra y no faltes mañana!':n>1?'Ven todos los días: el regalo crece hasta el día 7.':'Juega cada día seguido y el regalo va creciendo.';
-  $('giftDays').innerHTML=GIFT.map((v,i)=>'<div class="gd'+(i+1<SV.streak?' done':i+1===SV.streak?' today':'')+(i===6?' d7':'')+'">Día '+(i+1)+'<b>'+(i+1<SV.streak?'✓':'🍯'+v)+'</b>'+(i===6?'<span>+ 3 poderes</span>':'')+'</div>').join('');
-  $('bGift').textContent='¡Recoger +'+R+' miel!';$('gift').classList.add('on');sfx.done&&sfx.done()}
-$('bGift').onclick=()=>{$('gift').classList.remove('on');vib([30,40,30]);toast('+'+$('bGift').textContent.match(/\d+/)[0]+' miel')};
+  const gap=SV.lastDay?dnum(today)-dnum(SV.lastDay):null,had=SV.streakDays||0;let grace=false,back=false;
+  let cont=gap===1;if(gap===2&&had>=2&&(!SV.graceT||Date.now()-SV.graceT>6*864e5)){cont=true;grace=true;SV.graceT=Date.now()}
+  if(gap!=null&&gap>=3)back=true;const lost=!cont&&had>=3?had:0;
+  SV.streak=cont?(SV.streak||0)%7+1:1;SV.streakDays=cont?had+1:1;SV.streakBest=Math.max(SV.streakBest||0,SV.streakDays);SV.lastDay=today;
+  const G0=GIFT[SV.streak-1];let loot=[{h:G0.h}];if(G0.c)loot.push(...chestLoot(G0.c===2));if(back)loot.push({h:25},{p:'pista',n:1});
+  {const M={};for(const r of loot){const k=r.h?'h':r.p;M[k]=M[k]?(r.h?{h:M[k].h+r.h}:{p:r.p,n:M[k].n+r.n}):{...r}};loot=Object.values(M)}giveLoot(loot);save();updChip();track('streak',{days:SV.streakDays,grace:grace?1:0,back:back?1:0,chest:G0.c||0});
+  setTimeout(()=>showGift(loot,lost,grace,back,G0.c||back?1:0),500)}
+function showGift(loot,lost,grace,back,chest){const n=SV.streakDays;
+  $('giftT').textContent=back?'💛 ¡Te extrañamos!':n>1?'🔥 ¡Racha de '+n+' días!':'🎁 Regalo del día';
+  $('giftP').textContent=back?'Mielita te guardó un cofre de bienvenida.'+(lost?' Tu mejor racha: '+(SV.streakBest||lost)+' días.':''):
+    grace?'🛡️ Ayer no viniste, pero Mielita cuidó tu racha (una vez por semana).':
+    lost?'Empieza una racha nueva: tu récord es de '+(SV.streakBest||lost)+' días.':
+    GIFT[SV.streak-1].c?'¡Hoy toca cofre! Ábrelo para ver qué trae.':n>1?'Vuelve mañana: el día 3 y el día 7 hay cofre.':'Juega cada día y el regalo va creciendo. ¡El día 3 hay cofre!';
+  $('giftDays').innerHTML=GIFT.map((g,i)=>'<div class="gd'+(i+1<SV.streak?' done':i+1===SV.streak?' today':'')+(i===6?' d7':'')+(g.c?' gc':'')+'">Día '+(i+1)+'<b>'+(i+1<SV.streak?'✓':g.c?(g.c===2?'🧰':'🎁'):'🍯'+g.h)+'</b>'+(g.c&&i+1>=SV.streak?'<span>'+(g.c===2?'cofre grande':'cofre')+'</span>':'')+'</div>').join('');
+  const ch=$('chest'),rl=$('chestL');rl.innerHTML=loot.map(r=>'<div>'+lootTxt(r)+'</div>').join('');rl.classList.remove('on');ch.className='chest'+(chest?' on':'');ch.textContent=GIFT[SV.streak-1].c===2?'🧰':'🎁';
+  $('giftDays').style.display=back?'none':'';
+  if(!chest)rl.classList.add('on');
+  $('bGift').dataset.st=chest?'open':'ok';$('bGift').textContent=chest?'¡Abrir cofre!':'¡Recoger +'+loot[0].h+' miel!';$('gift').classList.add('on');sfx.done&&sfx.done()}
+function openChest(){const ch=$('chest');ch.classList.add('pop');vib([20,30,20,30,60]);sfx.slot&&sfx.slot();setTimeout(()=>{ch.textContent='✨';$('chestL').classList.add('on');sfx.done&&sfx.done();track('chest_open',{})},450);$('bGift').dataset.st='ok';$('bGift').textContent='¡Genial!'}
+$('chest').onclick=()=>{if($('bGift').dataset.st==='open')openChest()};
+$('bGift').onclick=()=>{if($('bGift').dataset.st==='open'){openChest();return}$('gift').classList.remove('on');vib([30,40,30]);updChip()};
 setTimeout(()=>{if(state==='home'&&!$('intro').classList.contains('on'))dailyReward()},1400);
 function askReview(){try{const R=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapgoInAppReview;if(R&&R.requestReview){R.requestReview().catch(()=>{});track('review_ask',{})}}catch(e){}}
 $('bPlay').onclick=()=>{unlockAudio();dailyReward();if(pendingCh){const c=pendingCh;pendingCh=null;greeted=true;startLevel(c[0],c[1],false,{ch:c[2]});return}showScreen('map');if(!greeted){greeted=true;say('mielita_bienvenida')}};
